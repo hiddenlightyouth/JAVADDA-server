@@ -7,9 +7,12 @@ import java.util.List;
 /**
  * AI 설정이에요. 공급자마다 키, 주소, 고를 수 있는 모델을 적어요. 키가 없는 공급자의 모델은 고를 수 없어요.
  * 키가 하나도 없으면 AI 없이 규칙으로 계산해요.
+ *
+ * @param effort   모델이 얼마나 오래 생각할지(low, medium, high). 낮을수록 빨라요. 비우면 모델의 기본값이에요.
+ * @param prefetch 리포트를 다 만들면 서류 검증 세 가지와 예상 질문을 뒤에서 미리 만들어 둘지
  */
 @ConfigurationProperties(prefix = "ai")
-public record AiProperties(String defaultModel, int timeoutSeconds, Provider openai, Provider claude) {
+public record AiProperties(String defaultModel, int timeoutSeconds, String effort, boolean prefetch, Provider openai, Provider claude) {
 
     public record Provider(String apiKey, String baseUrl, List<Model> models) {
         public boolean enabled() {

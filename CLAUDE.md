@@ -156,9 +156,15 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POS
 
 - 공급자와 모델은 `application.yml`의 `ai`에 적어요. 지금은 OpenAI(gpt-6.1-sol 기본, gpt-6-luna, gpt-6-astra)와 Claude(claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5)예요. 모델 아이디는 2026년 10월 문서 기준이라, 바뀌면 이 목록만 고쳐요. 키(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`)가 있는 공급자만 켜져요.
 - 모델 고르기(`AiService.resolve`): 헤더의 모델, 없으면 `AI_DEFAULT_MODEL`, 그 공급자의 키가 없으면 쓸 수 있는 첫 모델이에요. 쓸 수 있는 모델이 없으면 AI 없이 규칙으로 해요. 리포트는 고른 모델을 `ai_model`에 적어 두고 뒤에서 계산할 때 그 모델을 써요. 모으기는 기본 모델을 써요.
+- 속도: 기다리는 시간은 대부분 모델이 생각하는 시간(추론 토큰)과 답의 길이예요. 그래서 이렇게 줄여요.
+  - 생각하는 양(`AI_EFFORT`, 기본 low): OpenAI는 `reasoning.effort`, Claude는 `output_config.effort`로 보내요. 비우면 모델의 기본값(대체로 medium이나 high)이에요. gpt-6.1-sol은 none을 받지 않아서 low가 가장 낮아요.
+  - 답을 짧게: 이력서는 AI가 역량만 돌려주고 문단은 서버가 규칙으로 나눠요(예전에는 원문을 다시 옮겨 써서 답이 몇 배 길었어요).
+  - 나눠서 나란히: 리포트 글은 갭을 셋씩 묶어 AI를 동시에 불러요(`ReportAiWriter.GAPS_PER_CALL`). 첫 묶음이 해설도 써요. 진행률은 묶음들의 평균이에요(`Progress.split`).
+  - 미리 만들기(`AI_PREFETCH`, 기본 true): 리포트를 다 만들면(`ReportCompletedEvent`) 서류 검증 세 가지와 예상 질문을 뒤에서 나란히 만들어 저장해요(`ReviewPrefetcher`, `QuestionPrefetcher`). 탭을 열면 저장된 것을 바로 보여주고, 아직 만드는 중이면 같은 일을 다시 부르지 않고 기다리며 그 진행률을 이어 보여줘요(`SingleFlight`). 대신 열지 않는 탭의 AI 비용도 들어요.
+  - 2026년 10월 로컬 기록(ai_call)으로는 effort를 정하기 전 gpt-6.1-sol이 리포트 60초, 예상 질문 54초, 이력서 47초, 서류 검증 30초쯤 걸렸고, 같은 리포트를 claude-haiku-5-5는 23초에 썼어요.
 - 호출(`AiHttp`): 429와 5xx는 한 번 더 보내고, 시간 제한은 `AI_TIMEOUT_SECONDS`(기본 90초)예요. OpenAI는 `status`가 completed가 아니거나 refusal이면, Claude는 `stop_reason`이 refusal이나 max_tokens면 실패로 봐요.
 - 기록: 호출마다 `ai_call`에 공급자, 모델, 용도, 토큰 수, 걸린 시간, 성공, 오류를 남겨요. 서류 원문과 답은 남기지 않아요.
-- 이력서(`ResumeAiAnalyzer`): 원문(3만 자까지, 개인정보 가림)과 스킬 사전의 이름을 보내요. 이름은 사전으로 한 번 더 모으고, 같은 스킬은 숙련도가 높은 것을 남겨요. 근거 문장이 원문에 없으면(띄어쓰기를 빼고 비교) 근거를 비우고 숙련도를 2까지 낮춰요. 문단이 비면 규칙으로 나눠요. 서류의 `analyzedBy`에 모델 아이디나 rules가 남아요.
+- 이력서(`ResumeAiAnalyzer`): 원문(3만 자까지, 개인정보 가림)과 스킬 사전의 이름을 보내고 역량만 받아요. 문단은 규칙으로 나눠요. 이름은 사전으로 한 번 더 모으고, 같은 스킬은 숙련도가 높은 것을 남겨요. 근거 문장이 원문에 없으면(띄어쓰기를 빼고 비교) 근거를 비우고 숙련도를 2까지 낮춰요. 서류의 `analyzedBy`에 모델 아이디나 rules가 남아요.
 - 리포트(`ReportAiWriter`): 규칙 계산이 끝난 뒤 공고, 서류, 갭(종류 포함)을 보내 해설과 갭마다 근거, 보완 방법(부족과 보완만), 어필 포인트와 주의(강점만), 예상 질문 둘을 받아요. 점수와 갭 종류는 바꾸지 않아요. 비거나 모자란 칸은 규칙의 글을 둬요.
 - 서류 검증(`ReviewAiWriter`): 관점(docType), 공고, 갭, 문단 여덟 개, 기술 블로그 최근 글 제목 셋을 보내요. 부합도는 규칙대로(리포트 적합도 60%, 좋아요 문단 비율 40%) 계산해요. AI가 쓴 검증은 `document_review`에 리포트와 문서 종류마다 저장하고 다시 써요.
 - 예상 질문(`InterviewAiWriter`): 질문을 확률 순서로 14개까지 받아 `q-1`부터 아이디를 붙이고 `interview_question_set`에 저장해요. 규칙으로 만든 질문도 저장해서 연습 답변이 늘 같은 아이디로 찾아요. 확률은 0에서 1로 자르고, 모르는 유형은 tech, 모르는 출처는 corpus로 봐요.
@@ -236,6 +242,8 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` (선택) | AI 공급자 키. 하나도 없으면 규칙으로만 계산해요 |
 | `AI_DEFAULT_MODEL` (선택) | 기본 모델. 기본 gpt-6.1-sol |
 | `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL` (선택) | 공급자 주소. 프록시나 시험용 서버를 쓸 때만 바꿔요 |
+| `AI_EFFORT` (선택) | 모델이 생각하는 양(low, medium, high). 기본 low. 비우면 모델 기본값 |
+| `AI_PREFETCH` (선택) | 리포트를 만든 뒤 서류 검증과 예상 질문을 미리 만들지. 기본 true |
 | `AI_TIMEOUT_SECONDS` (선택) | AI 호출(스트림 전체) 시간 제한. 기본 180 |
 | `CRAWL_ENABLED`, `CRAWL_CRON`, `CRAWL_ON_STARTUP` (선택) | 모으기 켜기(기본 true), 시각(기본 `0 0 4 * * *`), 띄울 때 한 번 모으기(기본 false) |
 | `CRAWL_MAX_POSTINGS`, `CRAWL_MAX_POSTS`, `CRAWL_DELAY_MS` (선택) | 한 번에 새로 읽을 공고 수(20), 블로그 글 수(5), 요청 간격(500) |

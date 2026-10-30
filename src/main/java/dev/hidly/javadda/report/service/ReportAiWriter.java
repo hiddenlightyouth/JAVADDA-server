@@ -12,10 +12,15 @@ import dev.hidly.javadda.resume.data.entity.Resume;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -26,6 +31,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ReportAiWriter {
     private static final int MAX_PARAGRAPHS = 8;
+    /** 한 번에 글을 쓰는 갭 수예요. 갭을 이만큼씩 나눠 AI를 나란히 불러서, 가장 긴 한 번만큼만 기다려요. */
+    private static final int GAPS_PER_CALL = 3;
+    private static final ExecutorService PARALLEL = Executors.newVirtualThreadPerTaskExecutor();
 
     private final AiService aiService;
 
@@ -39,7 +47,8 @@ public class ReportAiWriter {
     record GapInput(String skill, String kind, String requirement, String evidence) {
     }
 
-    record Input(PostingInput posting, ResumeInput resume, int fitScore, List<GapInput> gaps) {
+    record Input(PostingInput posting, ResumeInput resume, int fitScore, List<GapInput> gaps, List<String> writeFor,
+                 boolean writeSummary) {
     }
 
     record AiGap(String skill, String reason, List<String> actionPlan, List<String> appealPoints, String caution,
@@ -49,35 +58,69 @@ public class ReportAiWriter {
     record AiReport(String summary, List<AiGap> gaps) {
     }
 
-    /** 다시 쓴 해설을 돌려줘요. 갭은 그 자리에서 고쳐요. AI를 못 쓰면 규칙의 해설이에요. */
+    /**
+     * 다시 쓴 해설을 돌려줘요. 갭은 그 자리에서 고쳐요. AI를 못 쓰면 규칙의 해설이에요.
+     * 갭을 GAPS_PER_CALL개씩 나눠 AI를 나란히 불러요(첫 묶음이 해설도 써요). 묶음마다 공고와 서류, 갭 전체를 같이 보내서 글의 맥락은 같아요.
+     * 한 묶음이 실패하면 그 묶음의 갭만 규칙의 글로 남아요.
+     */
     public String enrich(ReportCalculator.Result result, JobPosting posting, Resume resume, Optional<AiService.AiModel> model,
                          Progress progress) {
-        Input input = new Input(
-                new PostingInput(posting.getCompany().getName(), posting.getTitle(), posting.getFamily().getValue(),
-                        posting.getCareer().getValue(), posting.getSummary(), posting.getRequired(), posting.getPreferred()),
-                new ResumeInput(resume.getSkills(), resume.getParagraphs().stream().limit(MAX_PARAGRAPHS).map(PiiMasker::mask).toList()),
-                result.fitScore(),
-                result.gaps().stream()
-                        .map(gap -> new GapInput(gap.getSkill(), gap.getKind().getValue(), gap.getRequirement().getValue(),
-                                gap.getEvidence() == null ? "" : gap.getEvidence()))
-                        .toList());
-
-        // 갭마다 근거, 계획, 질문 두 개를 써서 갭 수로 답의 길이를 어림해요.
-        int expectedChars = result.gaps().size() * 480 + 400;
-        Optional<AiReport> reply = aiService.generate(model, "report", input, AiReport.class, 12000, progress, expectedChars);
-        if (reply.isEmpty()) {
+        if (model.isEmpty()) {
+            progress.fraction(1);
             return result.summary();
         }
-        Map<String, AiGap> written = reply.get().gaps() == null ? Map.of() : reply.get().gaps().stream()
-                .filter(gap -> gap != null && gap.skill() != null)
-                .collect(Collectors.toMap(gap -> gap.skill().strip().toLowerCase(), Function.identity(), (a, b) -> a));
+        PostingInput postingInput = new PostingInput(posting.getCompany().getName(), posting.getTitle(), posting.getFamily().getValue(),
+                posting.getCareer().getValue(), posting.getSummary(), posting.getRequired(), posting.getPreferred());
+        ResumeInput resumeInput = new ResumeInput(resume.getSkills(),
+                resume.getParagraphs().stream().limit(MAX_PARAGRAPHS).map(PiiMasker::mask).toList());
+        List<GapInput> gaps = result.gaps().stream()
+                .map(gap -> new GapInput(gap.getSkill(), gap.getKind().getValue(), gap.getRequirement().getValue(),
+                        gap.getEvidence() == null ? "" : gap.getEvidence()))
+                .toList();
+
+        List<List<String>> chunks = new ArrayList<>();
+        for (int from = 0; from < gaps.size(); from += GAPS_PER_CALL) {
+            chunks.add(gaps.subList(from, Math.min(gaps.size(), from + GAPS_PER_CALL)).stream().map(GapInput::skill).toList());
+        }
+        if (chunks.isEmpty()) {
+            chunks.add(List.of());
+        }
+        List<Progress> parts = progress.split(chunks.size());
+        List<CompletableFuture<Optional<AiReport>>> calls = new ArrayList<>();
+        for (int index = 0; index < chunks.size(); index++) {
+            boolean first = index == 0;
+            List<String> writeFor = chunks.get(index);
+            Progress part = parts.get(index);
+            Input input = new Input(postingInput, resumeInput, result.fitScore(), gaps, writeFor, first);
+            // 갭마다 근거, 계획, 질문 두 개를 써서 갭 수로 답의 길이를 어림해요. 첫 묶음은 해설만큼 더 길어요.
+            int expectedChars = writeFor.size() * 480 + (first ? 400 : 60);
+            calls.add(CompletableFuture.supplyAsync(
+                    () -> aiService.generate(model, "report", input, AiReport.class, 6000, part, expectedChars), PARALLEL));
+        }
+
+        String summary = null;
+        Map<String, AiGap> written = new HashMap<>();
+        for (int index = 0; index < calls.size(); index++) {
+            Optional<AiReport> reply = calls.get(index).join();
+            if (reply.isEmpty()) {
+                continue;
+            }
+            if (index == 0) {
+                summary = reply.get().summary();
+            }
+            Set<String> allowed = chunks.get(index).stream().map(String::toLowerCase).collect(Collectors.toSet());
+            if (reply.get().gaps() != null) {
+                reply.get().gaps().stream()
+                        .filter(gap -> gap != null && gap.skill() != null && allowed.contains(gap.skill().strip().toLowerCase()))
+                        .forEach(gap -> written.putIfAbsent(gap.skill().strip().toLowerCase(), gap));
+            }
+        }
         for (SkillGapDto gap : result.gaps()) {
             AiGap ai = written.get(gap.getSkill().toLowerCase());
             if (ai != null) {
                 merge(gap, ai);
             }
         }
-        String summary = reply.get().summary();
         return summary == null || summary.isBlank() ? result.summary() : summary.strip();
     }
 

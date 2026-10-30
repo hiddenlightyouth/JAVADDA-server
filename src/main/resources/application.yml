@@ -25,6 +25,8 @@ github:
 ai:
   default-model: ${AI_DEFAULT_MODEL:gpt-6.1-sol}
   timeout-seconds: ${AI_TIMEOUT_SECONDS:180}
+  effort: ${AI_EFFORT:low}
+  prefetch: ${AI_PREFETCH:true}
   openai:
     api-key: ${OPENAI_API_KEY:}
     base-url: ${OPENAI_BASE_URL:https://api.openai.com}

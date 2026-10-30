@@ -6,6 +6,7 @@ import dev.hidly.javadda.common.response.ApiEnum;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.progress.service.ProgressService;
+import dev.hidly.javadda.progress.service.SingleFlight;
 import dev.hidly.javadda.report.data.entity.AnalysisReport;
 import dev.hidly.javadda.report.service.ReportService;
 import dev.hidly.javadda.resume.data.entity.Resume;
@@ -45,6 +46,8 @@ public class ReviewService {
     private final DocumentReviewRepository documentReviewRepository;
     private final AiService aiService;
     private final ProgressService progressService;
+    /** 같은 리포트와 문서 종류의 검증을 동시에 두 번 만들지 않아요(미리 만들기와 사용자의 요청이 겹칠 때). */
+    private final SingleFlight<DocumentReviewResponseDto> flights = new SingleFlight<>();
 
     public GlobalResponse<DocumentReviewResponseDto> getReview(String email, Long reportId, String docType, String aiModel,
                                                                String progressId) {
@@ -74,10 +77,36 @@ public class ReviewService {
 
         Resume resume = resumeService.findResumeOrPrimary(user, report.getResumeId())
                 .orElseThrow(ResumeNotFoundException::new);
+        progress.stage("reviewing", 8, 97);
+        return flights.run(report.getId() + ":" + type.name(), progress, running -> write(report, resume, type, model, running));
+    }
+
+    /**
+     * 리포트를 다 만들면 뒤에서 불러요. 아직 없는 검증을 미리 만들어 저장해요. 이미 있거나 만들고 있으면 넘어가요.
+     * 실패해도 사용자가 탭을 열 때 다시 만들어요.
+     */
+    public void prefetch(String email, Long reportId, DocType type, Optional<AiService.AiModel> model) {
+        try {
+            if (flights.isRunning(reportId + ":" + type.name()) || documentReviewRepository.findByReportIdAndDocType(reportId, type).isPresent()) {
+                return;
+            }
+            review(email, reportId, type, model, Progress.none());
+        } catch (RuntimeException e) {
+            log.warn("[prefetch] 서류 검증을 미리 만들지 못함: {} {} {}", reportId, type, e.getMessage());
+        }
+    }
+
+    private DocumentReviewResponseDto write(AnalysisReport report, Resume resume, DocType type, Optional<AiService.AiModel> model,
+                                            Progress progress) {
+        // 기다리는 사이에 다른 쪽(미리 만들기)이 저장했으면 그것을 써요.
+        Optional<DocumentReview> saved = documentReviewRepository.findByReportIdAndDocType(report.getId(), type);
+        if (saved.isPresent()) {
+            return saved.get().getContent();
+        }
+        Long reportId = report.getId();
         String companyId = report.getPosting().getCompany().getId();
         List<String> blogTitles = blogService.findLatestPostTitles(companyId, 3);
 
-        progress.stage("reviewing", 8, 97);
         Optional<DocumentReviewResponseDto> written = reviewAiWriter.write(type, report, resume, blogTitles, model, progress);
         if (written.isEmpty()) {
             return documentReviewer.review(type, report, resume, skillService.getDictionary(), blogTitles.stream().findFirst());
