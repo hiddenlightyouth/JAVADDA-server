@@ -219,7 +219,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 
 ## 환경 변수
 
-`.env`는 절대 커밋하지 않아요. 로컬은 `application-local.yml`의 기본값으로 띄울 수 있어요.
+`.env`는 절대 커밋하지 않아요. 로컬은 `application-local.yml`의 기본값으로 띄울 수 있어요. 비밀 값(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `JWT_SECRET_KEY` 등)은 레포 루트의 `.env`에 `KEY=값`으로 적으면 서버가 읽어요(`spring.config.import: optional:file:.env[.properties]`, 서버를 레포 루트에서 띄울 때). yml에 키를 기본값으로 적지 않아요.
 
 | 이름 | 쓰는 곳 |
 | --- | --- |
