@@ -45,6 +45,7 @@ src/main/java/dev/hidly/javadda/
     jpa/           JSON 컬럼 변환(JsonConverter, StringListConverter)
     text/          조사 고르기(Josa), 같은 글자로 같은 수를 내는 난수(SeededRandom), 숫자로 된 성과 찾기(ResultPattern)
     async/         @EnableAsync. 리포트를 뒤에서 계산해요
+    web/           응답에 Content-Length와 ETag 붙이기(화면의 불러오기 퍼센트)
     text/          (위에 더해) 개인정보 가리기(PiiMasker)
     seed/          처음 띄울 때 resources/seed의 JSON으로 기업, 스킬, 강의, 공고, 블로그를 채워요(SeedDataLoader)
   progress/        진행률(Progress, ProgressService: Redis에 두기, GET /progress/{id})
@@ -173,6 +174,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 - 저장: Redis `progress:user:이메일:아이디`, `progress:report:아이디`에 15분 동안 둬요. 서버가 여러 대여도 같은 값이에요. 1% 이상 바뀌거나 단계가 바뀔 때만 써요.
 - 계산(`Progress`): 단계마다 구간을 정해요. 이력서는 reading 0에서 12(링크는 15), analyzing 92까지, saving 99까지. 리포트는 queued 0에서 5, preparing 10, calculating 20, writing 96, saving 99. 서류 검증은 preparing 8, reviewing 97. 예상 질문은 preparing 8, writingQuestions 98. 채점은 질문이 없으면 writingQuestions 5에서 50을 먼저 하고 grading 97까지예요. 끝나면 100, done이고 실패하면 status가 failed예요. 진행률은 줄지 않아요.
 - AI 단계 안(`AiService.generate`): AI 답을 스트림으로 받아요(OpenAI `stream: true`의 `response.output_text.delta`, Claude `stream: true`의 `content_block_delta`). 첫 글자가 오기 전(모델이 생각하는 동안)은 단계의 25%까지 시간에 따라 천천히 오르고, 글자가 오기 시작하면 받은 글자 수를 어림한 답 길이(expectedChars)로 나눠 채워요. 어림한 길이는 이력서가 원문 길이, 리포트가 갭 수, 서류 검증이 문단 길이, 질문이 3600자, 채점이 900자예요. 실제 답이 더 짧으면 끝에서 한 번에 100%로 가요.
+- 일반 응답: `/api/*` 응답은 다 만든 뒤에 `Content-Length`와 `ETag`를 붙여요(`ShallowEtagHeaderFilter`, `common/web`). 화면은 받은 바이트를 Content-Length로 나눠 불러오는 정도를 퍼센트로 보여주고, 같은 응답이면 304로 다시 받지 않아요.
 - 스트림은 이벤트를 받기 전 429, 5xx, 연결 오류면 한 번 더 보내고, 전체 시간이 `AI_TIMEOUT_SECONDS`(기본 180초)를 넘으면 끊어요.
 
 ## 공고와 기술 블로그 모으기
