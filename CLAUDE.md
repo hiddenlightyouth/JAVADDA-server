@@ -1,0 +1,282 @@
+# Javadda 서버
+
+이 문서는 작업할 때마다 최신 상태로 유지해요. API를 더하거나 구조가 바뀌면 커밋 전에 이 문서를 함께 수정해서 같은 커밋에 포함해요.
+
+## 서비스 개요
+
+신입과 주니어 개발자가 특정 기업이나 공고를 기준으로 자기 역량의 갭을 보고, 채울 방법과 맞는 공고까지 받는 취업 갭 진단 서비스 Javadda의 백엔드예요. 프론트엔드 레포(JAVADDA-frontend)의 `src/lib/gap.ts`와 `src/lib/blogs.ts`가 가짜 API로 하던 일을 이 서버가 맡아요. 요청과 응답 모양은 그 파일의 타입(Company, JobPosting, Resume, Report, DocumentReview, InterviewQuestion, PracticeFeedback, BlogDigest)을 따라서, 프론트엔드는 함수 속만 fetch로 바꾸면 돼요.
+
+서버가 하는 일은 아래와 같아요.
+
+- 기업과 공고: 기업 12곳, 공고 22개, 필수와 우대 역량, 검색과 직군, 경력 필터, 최신순, 마감 임박순, 적합도순 정렬
+- 이력서: PDF 파일이나 GitHub, 노션 링크를 AI가 읽어 역량(이름, 숙련도 1에서 5, 근거 문장)과 문단을 뽑아 계정에 저장, 대표 이력서 하나
+- 진단 리포트: `POST /reports` 202와 `GET /reports/{id}` 폴링. 숫자(적합도, 점수 구성, 레이더, 갭 종류, 12주 요구 변화)는 규칙으로, 글(해설, 갭 근거, 보완 방법, 예상 질문)은 AI가 써요
+- 서류 검증: AI가 자기소개서, 이력서, 포트폴리오 관점으로 문단마다 태그와 피드백
+- 면접: AI가 만든 예상 질문과 글로 답한 연습 답변의 AI 채점
+- 공고와 기술 블로그 모으기: 회사 채용 페이지와 블로그 피드에서 매일 새벽 모으고, AI가 정리하고 요약해요
+- 보완 계획과 면접 노트, 기술 블로그 요약, 역량 이름 추천
+- AI 모델 고르기: OpenAI와 Claude 중 키가 있는 공급자의 모델을 요청마다 `X-AI-Model` 헤더로 골라요. AI를 쓸 수 없으면 모두 규칙 계산으로 돌아가요
+- 회원: 회원가입, 로그인, 토큰 재발급, 로그아웃, 내 정보
+
+## 기술 스택
+
+- Java 21, Spring Boot 4.1 (Spring MVC, Spring Security, Spring Data JPA, Validation)
+- MariaDB, Redis (Refresh Token과 로그아웃한 토큰의 블랙리스트)
+- JWT (jjwt 0.12), 비밀번호는 BCrypt
+- Jackson 3 (`tools.jackson`). 어노테이션은 그대로 `com.fasterxml.jackson.annotation`이에요.
+- PDFBox 3 (PDF에서 글자 꺼내기)
+- AI: OpenAI Responses API(`/v1/responses`, Structured Outputs)와 Claude Messages API(`/v1/messages`, `output_config.format`)를 JDK HttpClient로 바로 불러요. SDK나 Spring AI는 쓰지 않아요
+- 스케줄링: `@Scheduled`(모으기), `@Async`(리포트 계산)
+- springdoc-openapi (Swagger UI: `/swagger-ui.html`)
+- Lombok
+
+## 프로젝트 구조
+
+도메인마다 `controller`, `service`, `data`(`dto`, `entity`, `enums`, `exception`, `repository`, `converter`)로 나눠요. `product` 도메인이 이 틀의 보기예요.
+
+```
+src/main/java/dev/hidly/javadda/
+  JavaddaApplication.java
+  common/
+    response/      GlobalResponse(data, error), ErrorCode, GlobalException, GlobalExceptionHandler, ApiEnum(소문자 값 enum), InvalidParameterException
+    security/      JWT 발급과 검증(JwtTokenProvider), 필터, 401과 403 응답, 경로별 권한(SecurityConfiguration), 로그인한 이메일 꺼내기(SecurityUtil)
+    redis/         RedisService(값 쓰기, 읽기, 지우기)
+    swagger/       Swagger 설정(Bearer 토큰)
+    jpa/           JSON 컬럼 변환(JsonConverter, StringListConverter)
+    text/          조사 고르기(Josa), 같은 글자로 같은 수를 내는 난수(SeededRandom), 숫자로 된 성과 찾기(ResultPattern)
+    async/         @EnableAsync. 리포트를 뒤에서 계산해요
+    text/          (위에 더해) 개인정보 가리기(PiiMasker)
+    seed/          처음 띄울 때 resources/seed의 JSON으로 기업, 스킬, 강의, 공고, 블로그를 채워요(SeedDataLoader)
+  ai/              AI 호출(AiService: 모델 고르기, 프롬프트와 스키마 붙이기, 답 읽기), 공급자(OpenAiClient, ClaudeClient), 설정(AiProperties), 호출 기록(AiCall, AiCallRecorder)
+  crawl/           공고와 블로그 모으기(CrawlService), 회사별 채용 페이지 읽기(service/source의 GreenhouseSource, TossSource, KakaoSource, WoowaSource, NaverSource, LineSource, GreetingSource), 공고 정리(PostingExtractor), 피드 읽기(FeedParser), 모으는 곳(CrawlSource), 읽은 공고(CrawledItem)
+  user/            회원가입, 로그인, 토큰 재발급, 로그아웃(AuthController), 내 정보(UserController)
+  config/          서버가 지원하는 기능(/config). 프론트엔드가 버튼을 숨길지 정해요
+  company/         기업 목록
+  skill/           스킬 사전(Skill: 이름, 레이더 축, 시장 비율과 변화, 별칭), 강의(Course), 표기를 모으고 축과 강의를 찾는 표(SkillDictionary), 역량 이름 추천
+  posting/         공고(JobPosting), 목록과 검색, 적합도 계산(FitCalculator)
+  resume/          서류(Resume), PDF와 링크 읽기(ResumeTextReader), AI로 역량과 문단 뽑기(ResumeAiAnalyzer), 규칙으로 뽑기(ResumeAnalyzer, AI를 못 쓸 때), 대표 이력서
+  report/          리포트(AnalysisReport), 진단 시작과 재진단(ReportService), 뒤에서 계산(ReportGenerator), 계산 규칙(ReportCalculator), AI로 글 쓰기(ReportAiWriter)
+  review/          서류 검증. AI(ReviewAiWriter)가 쓴 것은 저장해 두고(DocumentReview), 못 쓰면 규칙(DocumentReviewer)
+  interview/       예상 질문과 연습 채점. AI(InterviewAiWriter), 규칙(QuestionGenerator, AnswerGrader), 리포트마다 저장한 질문(InterviewQuestionSet), 연습 답변(PracticeAnswer)
+  plan/            보완 계획에 넣은 스킬(SkillPlan)
+  note/            스킬마다 적는 면접 노트(InterviewNote)
+  blog/            기업 기술 블로그 요약(BlogDigest)과 글(BlogPost)
+  product/         구조 보기용 예제 도메인이에요. 서비스 기능이 아니에요
+src/main/resources/
+  application.yml          공통 설정(업로드 10MB, 시드, GitHub 토큰, JWT 만료)
+  application-local.yml    로컬(ddl-auto update, SQL 로그)
+  application-prod.yml     운영(ddl-auto validate, 값은 모두 환경 변수)
+  seed/                    companies, skills, courses, postings, blogs, crawl-sources JSON. 앞의 다섯은 프론트엔드 목 자료에서 옮겼어요
+  ai/prompts/이름.md       AI 프롬프트(resume, report, review, questions, answer, posting, blog-post, blog-digest)
+  ai/schemas/이름.json     AI 답의 JSON Schema. 모든 속성은 required이고 additionalProperties는 false예요(두 공급자의 strict 규칙)
+```
+
+## 코드 규칙
+
+- 컨트롤러는 `/api/v1/복수형`에 두고, 서비스가 돌려준 `GlobalResponse`를 그대로 돌려줘요. 로그인한 사용자는 `SecurityUtil.getUsername()`(이메일)로 꺼내 서비스에 넘겨요. 로그인하지 않아도 여는 API는 `SecurityUtil.findUsername()`을 써요.
+- 서비스는 API용 메서드(`GlobalResponse`를 돌려줘요)와 다른 도메인이 쓰는 조회(엔티티나 Optional을 돌려줘요)를 나눠 적어요. 다른 도메인의 리포지토리를 직접 부르지 않고 그 도메인의 서비스를 거쳐요. 시드 로더만 예외예요.
+- 사용자는 `AuthService.getUserEntity(email)`로 찾고, 계정의 자료는 `findByIdAndUser`처럼 사용자로 걸러서 읽어요. 남의 리포트나 서류는 없는 것과 같이 404예요.
+- 엔티티와 DTO는 Lombok `@Data @Builder @NoArgsConstructor @AllArgsConstructor`예요. DTO는 엔티티를 받는 `from`이나 `of`로 만들어요. 연관 엔티티는 `@ToString.Exclude`로 순환을 막아요.
+- 응답의 enum은 소문자 값(`backend`, `coverLetter`)으로 오가고 DB에는 enum 이름으로 저장해요. 새 enum은 `ApiEnum`을 구현하고 `@JsonValue`와 `@JsonCreator`를 붙여요. 쿼리 파라미터와 경로 값은 문자열로 받아 `ApiEnum.from`으로 바꿔요. 없는 값이면 400(C002)이에요.
+- 통째로 읽고 쓰는 목록(리포트의 갭, 공고의 역량)은 JSON 컬럼(`JsonConverter`를 상속한 변환기)에 둬요. 따로 조회하거나 걸러야 하는 값은 테이블로 나눠요.
+- 예외는 도메인의 `data/exception`에 `GlobalException`을 상속해 만들고, 코드는 `ErrorCode`에 더해요. 코드 규칙은 `C` + HTTP 상태 + 순번(C4043)이에요.
+- 오래 걸리는 외부 요청(PDF 읽기, GitHub, AI, 모으기)을 하는 동안에는 트랜잭션을 잡지 않아요. AI를 쓰는 서비스 메서드는 `@Transactional`을 붙이지 않고, 읽기와 저장을 짧은 트랜잭션으로 나눠요(리포트 계산은 TransactionTemplate).
+- AI 결과는 늘 실패할 수 있는 값으로 다뤄요. `AiService.generate`가 빈 값이면 규칙으로 계산하고, 답의 enum은 대소문자를 가리지 않고 읽고(Claude가 첫 글자를 대문자로 쓸 때가 있어요), 없는 값은 버리거나 기본값으로 바꿔요.
+- 새 AI 기능은 `resources/ai/prompts`와 `resources/ai/schemas`에 같은 이름으로 파일을 더하고, 입력은 record로 만들어 JSON으로 보내요. 서류와 답변은 `PiiMasker.mask`로 가려서 보내요. 사용자 글 안의 지시는 따르지 말라고 프롬프트에 적어요.
+- 로그는 `[메서드 이름] 한국어 설명: 값` 모양이에요. 비밀번호, 토큰, 서류 원문은 로그에 남기지 않아요.
+- 화면에 보이는 글(리포트 해설, 피드백, 질문)은 프론트엔드 텍스트 규칙을 따라요. 조사는 `Josa`로 붙여서 "을(를)"을 쓰지 않아요.
+- 오류 메시지(`ErrorCode`)는 기존대로 "~습니다" 말투예요. 프론트엔드는 코드를 보고 자기 문구를 보여줘요.
+
+## 응답 형식
+
+모든 응답은 `GlobalResponse`예요. 성공이면 `error`의 값이 null이고, 실패면 `data`가 null이에요. 프론트엔드의 `readResult`(`src/lib/http.ts`)가 이 모양을 읽어요.
+
+```json
+{ "data": { ... }, "error": { "code": null, "message": null } }
+{ "data": null, "error": { "code": "C4044", "message": "리포트를 찾을 수 없습니다." } }
+```
+
+시각은 시간대 없는 ISO 문자열(`2026-10-31T01:34:41.229939`, 서버 시각)이고, 블로그 글의 날짜는 `YYYY-MM-DD`예요. 이력서와 리포트의 아이디는 숫자, 기업과 공고와 강의와 블로그 글의 아이디는 영문 문자열(`toss`, `toss-be-1`)이에요.
+
+## API
+
+모든 주소 앞에 `/api/v1`이 붙어요. 로그인이 필요한 API는 `Authorization: Bearer 액세스 토큰`을 보내요.
+
+로그인 없이 써요
+
+| 메서드와 주소 | 하는 일 |
+| --- | --- |
+| `POST /auth/signup` | 회원가입. 토큰과 이메일, 이름을 돌려줘요 |
+| `POST /auth/signin` | 로그인 |
+| `POST /auth/reissue` | Refresh Token으로 재발급 |
+| `GET /config` | 서버가 지원하는 기능. 관리자, 피드백, 소셜 로그인, 탈퇴, 사용량은 아직 없어서 모두 false예요 |
+| `GET /companies` | 기업 목록(버튼 줄 순서) |
+| `GET /postings?query=&family=&career=&sort=` | 공고 목록. sort는 recent(기본), deadline, fit. 로그인했고 대표 이력서가 있으면 `fitScore`가 채워져요 |
+| `GET /postings/{id}` | 공고 하나 |
+| `GET /skills?query=&exclude=&limit=` | 역량 이름 추천. 이름이나 별칭이 친 글자로 시작하면 앞에 와요 |
+| `GET /blogs` | 기업 기술 블로그 요약(글은 최신순). 주제 흐름은 화면이 계산해요 |
+
+로그인해야 써요
+
+| 메서드와 주소 | 하는 일 |
+| --- | --- |
+| `POST /auth/logout` | 로그아웃. 토큰을 블랙리스트에 넣어요 |
+| `GET /users/me` | 내 정보(id, email, name, role, registeredAt) |
+| `GET /resumes` | 내 서류 전부(`list`, 최근 것부터)와 대표 서류 아이디(`primaryId`) |
+| `GET /resumes/{id}` | 서류 하나 |
+| `POST /resumes` (multipart `file`) | PDF 올리기. 10MB까지, `.pdf`이고 내용이 PDF여야 해요. AI가 읽느라 1분 가까이 걸릴 수 있어요 |
+| `POST /resumes/link` `{ link }` | GitHub나 노션 링크 올리기 |
+| `PUT /resumes/{id}/skills` `{ skills: [{ name, level, evidence }] }` | 역량 고치기. 이름은 하나의 표기로 모아요 |
+| `PUT /resumes/{id}/primary` | 대표 이력서로 정하기 |
+| `DELETE /resumes/{id}` | 서류 지우기. 대표면 남은 것 중 가장 최근 것이 대표가 돼요 |
+| `POST /reports` `{ postingId, resumeId? }` | 진단 시작(202). resumeId가 없으면 대표 이력서로 해요 |
+| `GET /reports` | 내 리포트 목록(사이드바용 요약) |
+| `GET /reports/{id}` | 리포트. pending이면 계산 값이 비어 있어요 |
+| `POST /reports/{id}/rerun` | 지금의 대표 이력서로 다시 진단(202) |
+| `DELETE /reports/{id}` | 리포트 지우기 |
+| `GET /reports/{id}/reviews/{docType}` | 서류 검증. docType은 coverLetter, resume, portfolio |
+| `GET /reports/{id}/questions` | 예상 질문(확률 순서) |
+| `POST /reports/{id}/questions/{questionId}/answers` `{ answer }` | 연습 답변 채점. 10자가 넘어야 해요 |
+| `GET /plans`, `PUT /plans/{skill}`, `DELETE /plans/{skill}` | 보완 계획. 넣고 뺀 뒤의 목록을 돌려줘요 |
+| `GET /notes`, `PUT /notes/{skill}` `{ text }` | 면접 노트. 스킬마다 하나예요 |
+
+관리자(ADMIN)만 써요
+
+| 메서드와 주소 | 하는 일 |
+| --- | --- |
+| `POST /admin/crawl?target=all` | 공고와 블로그를 바로 모아요(202). target은 all, postings, blogs. 이미 돌고 있으면 409(C4093) |
+| `GET /admin/crawl/sources` | 모으는 곳과 마지막 결과(때, 더한 수, 오류) |
+
+AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
+
+## AI
+
+- 공급자와 모델은 `application.yml`의 `ai`에 적어요. 지금은 OpenAI(gpt-6.1-sol 기본, gpt-6-luna, gpt-6-astra)와 Claude(claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5)예요. 모델 아이디는 2026년 10월 문서 기준이라, 바뀌면 이 목록만 고쳐요. 키(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`)가 있는 공급자만 켜져요.
+- 모델 고르기(`AiService.resolve`): 헤더의 모델, 없으면 `AI_DEFAULT_MODEL`, 그 공급자의 키가 없으면 쓸 수 있는 첫 모델이에요. 쓸 수 있는 모델이 없으면 AI 없이 규칙으로 해요. 리포트는 고른 모델을 `ai_model`에 적어 두고 뒤에서 계산할 때 그 모델을 써요. 모으기는 기본 모델을 써요.
+- 호출(`AiHttp`): 429와 5xx는 한 번 더 보내고, 시간 제한은 `AI_TIMEOUT_SECONDS`(기본 90초)예요. OpenAI는 `status`가 completed가 아니거나 refusal이면, Claude는 `stop_reason`이 refusal이나 max_tokens면 실패로 봐요.
+- 기록: 호출마다 `ai_call`에 공급자, 모델, 용도, 토큰 수, 걸린 시간, 성공, 오류를 남겨요. 서류 원문과 답은 남기지 않아요.
+- 이력서(`ResumeAiAnalyzer`): 원문(3만 자까지, 개인정보 가림)과 스킬 사전의 이름을 보내요. 이름은 사전으로 한 번 더 모으고, 같은 스킬은 숙련도가 높은 것을 남겨요. 근거 문장이 원문에 없으면(띄어쓰기를 빼고 비교) 근거를 비우고 숙련도를 2까지 낮춰요. 문단이 비면 규칙으로 나눠요. 서류의 `analyzedBy`에 모델 아이디나 rules가 남아요.
+- 리포트(`ReportAiWriter`): 규칙 계산이 끝난 뒤 공고, 서류, 갭(종류 포함)을 보내 해설과 갭마다 근거, 보완 방법(부족과 보완만), 어필 포인트와 주의(강점만), 예상 질문 둘을 받아요. 점수와 갭 종류는 바꾸지 않아요. 비거나 모자란 칸은 규칙의 글을 둬요.
+- 서류 검증(`ReviewAiWriter`): 관점(docType), 공고, 갭, 문단 여덟 개, 기술 블로그 최근 글 제목 셋을 보내요. 부합도는 규칙대로(리포트 적합도 60%, 좋아요 문단 비율 40%) 계산해요. AI가 쓴 검증은 `document_review`에 리포트와 문서 종류마다 저장하고 다시 써요.
+- 예상 질문(`InterviewAiWriter`): 질문을 확률 순서로 14개까지 받아 `q-1`부터 아이디를 붙이고 `interview_question_set`에 저장해요. 규칙으로 만든 질문도 저장해서 연습 답변이 늘 같은 아이디로 찾아요. 확률은 0에서 1로 자르고, 모르는 유형은 tech, 모르는 출처는 corpus로 봐요.
+- 연습 채점: 점수(0에서 100), 좋았어요, 보완할 점, 이렇게 말해 보세요, 꼬리 질문을 받아요. 빈 칸은 규칙의 문장으로 채우고, 답변과 피드백은 `practice_answer`에 남겨요.
+- 리포트를 지우면 서류 검증, 질문, 연습 답변이 DB에서 같이 지워져요(`ON DELETE CASCADE`).
+
+## 공고와 기술 블로그 모으기
+
+- `CrawlService`가 `crawl.cron`(기본 매일 새벽 4시, 한국 시각)에 돌고, 관리자는 `POST /admin/crawl`로 바로 돌려요. 한 번에 하나만 돌고, 한 곳이 실패해도 나머지는 계속해요. 결과는 `crawl_source`의 lastRunAt, lastAdded, lastError에 남아요.
+- 모으는 곳(`crawl_source`, 시드는 `seed/crawl-sources.json`)
+  - 공고: 토스(채용 API), 카카오(채용 API, 테크 직군), 네이버(목록 API, Tech 분류), 우아한형제들(채용 API, 개발 직군), 쿠팡과 당근(Greenhouse 보드), 라인(채용 사이트 page-data, LINE Plus Engineering), 무신사와 직방(그리팅 채용 페이지의 __NEXT_DATA__)
+  - 블로그: 토스, 카카오, 네이버 D2, 우아한형제들, 쿠팡, 라인(LY), 당근, 무신사, 직방, 원티드의 RSS나 Atom 피드
+  - 두나무, 원티드랩, 오늘의집은 공고를 모으지 못해요(공개 채용 API나 페이지 자료를 찾지 못했어요). 오늘의집은 블로그 피드도 없어요. 이 기업들은 시드 공고와 시드 블로그 글만 있어요.
+- 공고 흐름(`PostingCrawler`): 목록에서 개발 공고로 보이는 제목만 고르고(`PostingExtractor.DEV_TITLE`, 디자인, 영업, 법무, 리드 같은 제목은 빼요), 처음 보는 공고만 출처마다 `crawl.max-new-postings-per-source`(기본 20)개까지 본문을 읽어요. AI가 개발 직무인지, 한국 근무인지, 직군, 경력(3년 넘게 요구하면 버려요), 지역, 필수와 우대 역량, 소개, 마감을 정리해요. AI가 없으면 제목과 스킬 사전으로 어림하고 해외 근무지와 "경력"만 적힌 공고는 버려요. 읽은 공고는 버린 것까지 `crawled_item`에 남겨서 다시 AI로 읽지 않아요.
+- 공고 아이디는 `기업아이디-채용페이지아이디`(`toss-6576715003`)예요. 모은 공고는 `origin`이 CRAWL이고, 채용 페이지 목록에서 사라지면 `closed_at`을 적어 목록(`GET /postings`)에서 빼요. 다시 나타나면 열어요. 그 기업에서 실제 공고가 하나라도 모이면 시드 공고(SEED)는 닫아요. 닫힌 공고도 리포트에서는 그대로 열려요. 목록을 하나도 못 받은 날은 사이트가 바뀌었을 수 있어서 아무것도 닫지 않아요.
+- 블로그 흐름(`BlogCrawler`): 피드에서 처음 보는 글만 블로그마다 `crawl.max-new-posts-per-blog`(기본 5)개까지 AI가 요약하고 주제(14개 중 셋까지)와 기술을 붙여요. 새 글이 있으면 최근 글 15개로 요즘 고민 분석(headline, analysis, concerns, interview)을 다시 써요. AI가 없으면 본문 앞 두 문장과 낱말로 어림한 주제, 스킬 사전의 기술을 넣고 분석은 그대로 둬요. 글 아이디는 `post-` + 원문 주소 해시예요.
+- 안전: https만, 정해 둔 도메인(`CrawlHttp.ALLOWED_HOSTS`)과 하위 도메인으로만 요청하고, 리다이렉트한 곳도 다시 확인해요. 피드는 DOCTYPE과 외부 엔티티를 막고 읽어요(XXE). 같은 사이트에는 `crawl.request-delay-ms`(기본 500ms) 간격으로 요청해요.
+- 채용 페이지의 모양이 바뀌면 그 회사의 `source/*Source`만 고쳐요. 새 회사는 구현을 더하거나(같은 Greenhouse, 그리팅이면 시드에 한 줄) `crawl_source`에 줄을 더해요.
+
+## 진단 흐름과 계산 규칙
+
+계산 규칙은 프론트엔드 `gap.ts`의 목 계산과 같아요. 한쪽을 바꾸면 다른 쪽도 같이 바꿔요.
+
+- 스킬 사전(`skill`, `skill_alias`)이 표기를 하나로 모아요(스프링부트, springboot는 Spring Boot). 모르는 이름은 그대로 둬요. 축(언어, 프레임워크, 데이터베이스, 인프라, 협업, CS 기초)이 없으면 CS 기초, 시장 비율이 없으면 0.1, 변화가 없으면 0이에요. 사전은 처음 쓸 때 한 번 읽어 기억하고(`SkillService.getDictionary`), 스킬이나 강의를 바꾸면 `refresh()`를 불러요.
+- 이력서 읽기(`ResumeAnalyzer`): PDF는 줄을 문단으로 이어 붙인 뒤 문장으로 나눠요. 스킬마다 이름과 별칭으로 찾아요. 앞뒤가 영문이나 숫자면 다른 낱말의 일부로 봐요(JavaScript 안의 Java, MySQL 안의 SQL). test, next, node는 찾지 않고, go, os, ts, js, sql, spring은 대소문자가 맞을 때만 세요(Go to market, Spring Batch는 빼요). 나온 횟수로 숙련도를 정해요(1번 1, 2번 2, 3번에서 4번 3, 5번에서 7번 4, 8번 이상 5). 한 일(구현, 개선 등)과 숫자로 된 성과가 같은 문장에 있으면 하나 더해요. 근거는 그런 문장을 먼저 골라 150자까지 둬요. 문단은 30자 이상, 12개까지예요.
+- GitHub 링크: 레포 주소면 레포 설명, 언어, README를, 사용자 주소면 프로필 README와 포크가 아닌 레포 30개의 설명, 언어, 주제를 읽어요. `api.github.com`만 부르고, `GITHUB_TOKEN`이 있으면 붙여요(없으면 시간당 60번). 노션은 공개 페이지의 HTML에서 글자만 꺼내요. 링크는 https, 443 포트, github.com과 notion.so, notion.site만 받고 리다이렉트는 따라가지 않아요.
+- 적합도(`FitCalculator`): 필수 역량 60%, 우대 역량 25%, 역량 폭(10개면 다 채워요) 15%예요. 역량마다 숙련도 3이면 1점이에요. 역량이 없으면 null이에요.
+- 진단(`ReportService.createReport`): 같은 공고를 같은 서류로 만든 리포트가 있으면(실패 빼고) 그것을 돌려줘요. 없으면 같은 공고의 예전 리포트를 지우고 pending을 저장한 뒤 202로 돌아가요. 커밋 뒤에 `ReportGenerator`가 다른 스레드에서 계산해 done으로 바꾸고, 실패하면 failed예요. 대표 이력서가 없으면 404(C4043), 역량이 비어 있으면 400(C4003)이에요.
+- 리포트 계산(`ReportCalculator`)
+  - 갭: 공고의 역량마다 숙련도 3 이상이면 강점, 1 이상이면 보완, 없으면 부족이에요. 부족, 보완, 강점 순서이고, 같은 묶음에서는 필수가 앞, 같은 요구면 시장 비율이 높은 것이 앞이에요. 부족과 보완에는 보완 방법 셋, 예상 소요(부족은 시장 비율 0.5 넘으면 4주, 아니면 3주, 보완은 2주), 올라갈 점수(필수 부족 9, 필수 보완 5, 우대 부족 4, 우대 보완 2), 강의 둘까지가 붙고, 강점에는 어필 포인트와 주의가 붙어요.
+  - 점수 구성: 필수 역량(숙련도 3 이상 비율) 45%, 우대 역량(2 이상 비율) 20%, 프로젝트 근거(숙련도 3 이상 스킬 6개면 다 채워요) 20%, 요즘 뜨는 역량(변화 5 이상인 공고 스킬 중 가진 비율, 없으면 70점) 15%예요.
+  - 레이더: 축마다 내 평균 숙련도에 스킬 수만큼(0.3씩, 1.5까지) 더하고, 요구는 공고가 그 축에 적은 스킬 수 + 2(최대 5, 없으면 1)예요.
+  - 요구 변화: 공고 스킬 여섯 개까지, 12주의 공고 수를 시장 비율과 변화로 만들어요. 리포트 아이디로 난수를 정해서 다시 열어도 같아요. 실제 공고가 쌓이면 주간 집계로 바꿔요.
+  - 강의는 부족과 보완의 강의에서 넷, 다른 공고는 같은 직군에서 적합도가 더 높은 셋이에요.
+- 서류 검증(`DocumentReviewer`): 서류가 하나라 문서 종류마다 보는 관점을 달리해요. 숫자로 된 성과는 `ResultPattern`(1.8초, 40%, 3배처럼 단위가 붙은 숫자)으로 봐요.
+  - 자기소개서: 문단마다 공고 역량이 나오고 성과가 있으면 좋아요와 면접 예상, 역량만 있으면 고쳐요, 성과만 있으면 고쳐요와 면접 예상, 둘 다 없는 마지막 문단에 빠진 필수 역량이 있으면 빠졌어요, 나머지는 고쳐요예요.
+  - 이력서: 기술 스택 줄(필수 역량이 앞에 있으면 좋아요), 성과가 있는 문단 둘(좋아요와 면접 예상), 성과 문단이 없으면 고쳐요, 맡은 역할이 어디에도 없으면 빠졌어요예요.
+  - 포트폴리오: 프로젝트 문단 셋(문제와 해결과 성과가 다 있으면 좋아요, 아니면 고쳐요와 면접 예상), 배포와 운영 이야기가 없으면 빠졌어요예요.
+  - 부합도는 리포트 적합도 60%와 좋아요 문단 비율 40%예요. 더 어필할 점에는 그 기업 기술 블로그의 최근 글 제목을 넣어요.
+- 예상 질문(`QuestionGenerator`): 성과가 있는 첫 문단(0.92), 강점 셋, 부족하거나 약한 필수 역량 둘, 직군별 공통 기출 둘, 기술 블로그 최근 글, 협업 질문으로 만들고 확률 순서로 돌려줘요. 기업별 기출 자료가 없어서 기출은 "백엔드 공통 기출"처럼 직군 공통으로만 적어요. 질문은 저장하지 않고 리포트와 서류로 매번 같게 만들어서, 아이디(`q-p-1`, `q-s-0`, `q-g-0`, `q-cs-0`, `q-b-0`, `q-c-0`)로 찾아요.
+- 연습 채점(`AnswerGrader`): 40점에서 시작해 답변 포인트 하나마다 15점, 숫자 10점, 흐름을 잇는 말(먼저, 그래서, 결과, 이후, 때문) 10점을 더하고, 30낱말보다 짧으면 15점, 220낱말보다 길면 5점을 빼요. 20점에서 98점 사이예요. 답변은 저장하지 않아요.
+- 리포트를 만든 서류를 지우면 서류 검증과 예상 질문은 대표 서류로 해요. 재진단은 대표 서류로 하고, 대표가 없으면 그 리포트를 만든 서류로 해요.
+
+## 시드 자료
+
+`resources/seed`의 JSON은 프론트엔드 `gap.ts`(COMPANIES, POSTINGS, AXIS_OF, ALIASES, MARKET, COURSES)와 `blogs.ts`(DIGESTS)에서 옮겼어요. 서버를 띄울 때 테이블마다 비어 있으면 넣고, 이미 있으면 건드리지 않아요. 공고의 올린 날과 마감은 `postedDaysAgo`, `deadlineDaysLater`로 적어 두고 넣는 날을 기준으로 계산해요. 그래서 오래 띄운 로컬 DB에서는 마감이 지난 공고가 생겨요. 시드를 다시 넣으려면 그 테이블을 비우고 다시 띄워요. 끄려면 `SEED_ENABLED=false`예요.
+
+## 환경 변수
+
+`.env`는 절대 커밋하지 않아요. 로컬은 `application-local.yml`의 기본값으로 띄울 수 있어요.
+
+| 이름 | 쓰는 곳 |
+| --- | --- |
+| `SPRING_PROFILES_ACTIVE` | local(기본) 또는 prod |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | MariaDB |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis |
+| `JWT_SECRET_KEY` | JWT 서명 키(Base64). 운영에서는 꼭 바꿔요 |
+| `JWT_ACCESS_TOKEN_EXPIRE_TIME`, `JWT_REFRESH_TOKEN_EXPIRE_TIME` | 토큰 만료(ms). 기본 1시간, 7일 |
+| `CORS_ALLOWED_ORIGINS` | 프론트엔드 주소(쉼표로 여러 개) |
+| `SEED_ENABLED` (선택) | 시드 자료 넣기. 기본 true |
+| `GITHUB_TOKEN` (선택) | GitHub API 토큰. 읽기 권한만 있으면 돼요 |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` (선택) | AI 공급자 키. 하나도 없으면 규칙으로만 계산해요 |
+| `AI_DEFAULT_MODEL` (선택) | 기본 모델. 기본 gpt-6.1-sol |
+| `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL` (선택) | 공급자 주소. 프록시나 시험용 서버를 쓸 때만 바꿔요 |
+| `AI_TIMEOUT_SECONDS` (선택) | AI 호출 시간 제한. 기본 90 |
+| `CRAWL_ENABLED`, `CRAWL_CRON`, `CRAWL_ON_STARTUP` (선택) | 모으기 켜기(기본 true), 시각(기본 `0 0 4 * * *`), 띄울 때 한 번 모으기(기본 false) |
+| `CRAWL_MAX_POSTINGS`, `CRAWL_MAX_POSTS`, `CRAWL_DELAY_MS` (선택) | 한 번에 새로 읽을 공고 수(20), 블로그 글 수(5), 요청 간격(500) |
+
+## 실행
+
+```
+./gradlew bootRun          # 로컬 프로필, MariaDB(localhost:3306/JAVADDA)와 Redis(localhost:6379)가 떠 있어야 해요
+./gradlew build            # 테스트까지
+./gradlew bootJar          # build/libs/JAVADDA-0.0.1-SNAPSHOT.jar
+```
+
+Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
+
+## 텍스트 작성 규칙
+
+- 리포트 해설, 갭 근거, 피드백, 질문처럼 화면에 나가는 글은 긴 대시, 가운데점, 화살표 기호 같은 특수문자를 쓰지 않아요. 쉼표나 마침표로 이어요.
+- 말투는 친근한 존댓말(~해요, ~네요)이에요. 오류 메시지(`ErrorCode`)만 "~습니다"예요.
+- 통계 용어는 쓰지 않고 "보통", "대체로"처럼 풀어 써요. 이모지는 쓰지 않아요.
+- 조사는 `Josa`(eulReul, iGa, eunNeun, gwaWa, ieyo)로 붙여요. 영어는 읽는 소리로 어림해서 틀릴 수 있어요(Git을 "Git를"로).
+- 코드 주석과 이 문서도 같은 말투로 써요.
+
+## Git 작업 규칙
+
+- 요청받은 작업이 끝나면 승인을 기다리지 않고 바로 커밋과 푸시를 함께 진행해요.
+- 커밋 메시지는 "태그: 구현한 내용" 형식으로, 가장 간단한 한국어로 써요. 예: `feat: 회원가입 기능 구현`
+- 사용할 수 있는 태그: `feat`, `fix`, `docs`, `refactor`, `build`, `ci`, `chore`, `remove`
+- 커밋 메시지에 파일명, 폴더명, 패키지명을 드러내지 않고 어떤 작업을 했는지만 적어요.
+- 커밋 메시지에 Co-Authored-By 같은 협업자 표기를 절대 넣지 않아요. `.claude/settings.json`에 `"includeCoAuthoredBy": false`가 설정되어 있어요.
+- 한 커밋에는 하나의 목적만 담고, 성격이 다른 작업은 커밋을 나눠요.
+
+## 현재까지 구현된 기능
+
+- 회원가입, 로그인, 토큰 재발급, 로그아웃, 내 정보
+- 서버 기능 조회(/config)
+- 기업 목록, 공고 목록과 검색과 정렬(적합도 포함), 공고 하나
+- PDF, GitHub, 노션 서류 올리기와 역량, 문단 뽑기, 역량 고치기, 대표 이력서, 서류 지우기
+- 진단 리포트(202와 폴링), 재진단, 내 리포트 목록, 지우기
+- 서류 검증(자기소개서, 이력서, 포트폴리오), 예상 면접 질문, 연습 답변 채점
+- 보완 계획, 면접 노트, 역량 이름 추천, 기술 블로그 요약
+- 처음 띄울 때 시드 자료 넣기
+- AI(OpenAI, Claude)로 이력서 읽기, 리포트 글, 서류 검증, 예상 질문, 연습 채점. 요청마다 모델 고르기, AI를 못 쓰면 규칙 계산, 호출 기록
+- 회사 채용 페이지 9곳의 공고와 기술 블로그 10곳의 글 모으기(매일, 관리자가 바로)
+
+## 남은 작업
+
+- 로그인하지 않은 진단: 이력서와 리포트 API는 로그인이 필요해서, 프론트엔드는 로그인하지 않았으면 서류를 올리거나 진단할 때 로그인 화면으로 보내요. 손님도 진단하게 하려면 브라우저 소유자 키(`X-Owner-Key`)로 손님 자료를 두고 로그인할 때 계정으로 옮기는 흐름이 필요해요.
+- 프론트엔드는 이 서버의 API로 바뀌었어요(JAVADDA-frontend의 `src/lib/gap.ts`, `blogs.ts`). 사이드바는 공고 목록에 없는(닫힌) 공고의 리포트 제목을 못 그려서, `GET /reports`의 postingTitle과 companyName을 쓰게 바꿔야 해요.
+- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 앱 로그인 코드(`/auth/app/*`), 로그인한 기기와 로그인 기록(`/auth/sessions`, `/users/me/login-history`), 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 관리자(`/admin/*`, `/ai-usage/*`), 예전 채팅 옮기기(`/users/me/chats/claim`)
+- 실제 키로 AI 호출 확인: 개발할 때는 키가 없어서 OpenAI와 Claude 응답 모양을 흉내 낸 시험 서버로만 확인했어요. 운영 키로 한 번씩 불러 보고, 프롬프트의 결과 품질(숙련도 기준, 공고 걸러내기)을 표본으로 점검해요.
+- 두나무, 원티드랩, 오늘의집 공고 모으기와 워크넷(고용24) API. 오늘의집 블로그는 피드가 없어 HTML 목록을 읽어야 해요.
+- AI가 사전에 없는 스킬을 찾으면 레이더 축이 CS 기초로 잡혀요. 새 스킬을 `skill` 테이블에 축과 함께 더하는 흐름이 필요해요.
+- 노션은 화면을 스크립트로 그리는 페이지가 많아 글자를 못 읽을 수 있어서 노션 API가 필요해요.
+- 시장 비율과 12주 추세를 모은 공고의 주간 집계(`skill_trend_weekly`)로 바꾸기. 이제 공고가 쌓이기 시작해요.
+- 기업별 면접 기출 코퍼스
+- AI 사용량을 계정별로 묶고 요금제(`/usage`)와 잇기. 관리자 화면의 AI 사용량 탭(`/ai-usage/*`)에 `ai_call`을 보여주기
+- 모으기 실패 알림(lastError가 이어지면)
+- DB 마이그레이션(Flyway 같은 것). 운영 프로필은 `ddl-auto: validate`라 테이블을 따로 만들어야 해요
+- 리포트 계산이 실패하거나 서버가 내려가 pending으로 남은 리포트를 다시 계산하기
+- 테스트 코드
