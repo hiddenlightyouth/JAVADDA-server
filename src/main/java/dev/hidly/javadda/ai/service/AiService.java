@@ -4,6 +4,7 @@ import dev.hidly.javadda.ai.data.dto.AiConfigResponseDto;
 import dev.hidly.javadda.ai.data.dto.AiModelResponseDto;
 import dev.hidly.javadda.ai.data.enums.AiProvider;
 import dev.hidly.javadda.ai.data.exception.AiModelInvalidException;
+import dev.hidly.javadda.progress.service.Progress;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * AI를 부르는 곳이에요. 모델을 고르고(X-AI-Model 헤더, 없으면 기본 모델), 프롬프트와 스키마를 붙여 보내고, 답을 타입으로 읽어요.
@@ -29,6 +35,15 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AiService {
     /** 요청마다 AI 모델을 고르는 헤더예요. 없으면 기본 모델이에요. */
     public static final String AI_MODEL_HEADER = "X-AI-Model";
+    /** 첫 글자가 오기 전까지 채우는 몫과, 그 몫의 63%를 채우는 데 드는 시간이에요. */
+    private static final double THINKING_SHARE = 0.25;
+    private static final double THINKING_MS = 10_000;
+    private static final long TICK_MS = 400;
+    private static final ScheduledExecutorService TICKER = Executors.newScheduledThreadPool(2, runnable -> {
+        Thread thread = new Thread(runnable, "ai-progress-ticker");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private final Map<AiProvider, AiClient> clients = new ConcurrentHashMap<>();
     private final AiProperties properties;
@@ -96,21 +111,41 @@ public class AiService {
                 .build();
     }
 
+    /** 진행률 없이 AI에 물어요(공고와 블로그 모으기처럼 화면이 기다리지 않는 일). */
+    public <T> Optional<T> generate(Optional<AiModel> model, String name, Object input, Class<T> type, int maxTokens) {
+        return generate(model, name, input, type, maxTokens, Progress.none(), 1);
+    }
+
     /**
      * AI에 묻고 답을 type으로 읽어요. input은 JSON으로 바꿔 사용자 메시지로 보내요.
-     * 모델이 없거나, 호출이나 읽기가 실패하면 빈 값이에요.
+     * 부른 쪽이 progress의 단계를 이미 열어 두면, 그 단계 안을 이렇게 채워요.
+     * 첫 글자가 오기 전(AI가 생각하는 동안)은 단계의 25%까지 시간에 따라 천천히, 글자가 오기 시작하면 받은 글자 수 / expectedChars로 채워요.
+     * 끝나면 단계를 다 채워요. 모델이 없거나, 호출이나 읽기가 실패하면 빈 값이에요.
      */
-    public <T> Optional<T> generate(Optional<AiModel> model, String name, Object input, Class<T> type, int maxTokens) {
+    public <T> Optional<T> generate(Optional<AiModel> model, String name, Object input, Class<T> type, int maxTokens,
+                                    Progress progress, int expectedChars) {
         if (model.isEmpty()) {
+            progress.fraction(1);
             return Optional.empty();
         }
         AiModel target = model.get();
         AiClient client = clients.get(target.provider());
         long started = System.currentTimeMillis();
+        int expected = Math.max(1, expectedChars);
+        AtomicInteger chars = new AtomicInteger();
+        ScheduledFuture<?> ticker = TICKER.scheduleAtFixedRate(() -> {
+            if (chars.get() == 0) {
+                double elapsed = System.currentTimeMillis() - started;
+                progress.fraction(THINKING_SHARE * (1 - Math.exp(-elapsed / THINKING_MS)));
+            }
+        }, TICK_MS, TICK_MS, TimeUnit.MILLISECONDS);
         try {
             AiPrompt prompt = new AiPrompt(name, promptOf(name), objectMapper.writeValueAsString(input), name.replace('-', '_'),
                     schemaOf(name), maxTokens);
-            AiReply reply = client.send(target.id(), prompt);
+            AiReply reply = client.send(target.id(), prompt, received -> {
+                chars.set(received);
+                progress.fraction(THINKING_SHARE + (1 - THINKING_SHARE) * Math.min(0.97, (double) received / expected));
+            });
             T result = objectMapper.readValue(reply.json(), type);
             recorder.record(target, name, reply.inputTokens(), reply.outputTokens(), System.currentTimeMillis() - started, null);
             return Optional.ofNullable(result);
@@ -118,6 +153,9 @@ public class AiService {
             log.warn("[generate] AI 호출 실패, 규칙으로 계산: {} {} {}", target.id(), name, e.getMessage());
             recorder.record(target, name, 0, 0, System.currentTimeMillis() - started, e.getMessage());
             return Optional.empty();
+        } finally {
+            ticker.cancel(false);
+            progress.fraction(1);
         }
     }
 

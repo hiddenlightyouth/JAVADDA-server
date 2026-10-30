@@ -3,6 +3,8 @@ package dev.hidly.javadda.report.service;
 import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.posting.data.entity.JobPosting;
 import dev.hidly.javadda.posting.service.PostingService;
+import dev.hidly.javadda.progress.service.Progress;
+import dev.hidly.javadda.progress.service.ProgressService;
 import dev.hidly.javadda.report.data.entity.AnalysisReport;
 import dev.hidly.javadda.report.data.enums.ReportStatus;
 import dev.hidly.javadda.report.data.repository.AnalysisReportRepository;
@@ -37,6 +39,7 @@ public class ReportGenerator {
     private final ReportAiWriter reportAiWriter;
     private final AiService aiService;
     private final TransactionTemplate transactionTemplate;
+    private final ProgressService progressService;
 
     private record Snapshot(JobPosting posting, Resume resume, String aiModel) {
     }
@@ -45,7 +48,9 @@ public class ReportGenerator {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onReportRequested(ReportRequestedEvent event) {
         Long id = event.reportId();
+        Progress progress = progressService.forReport(id);
         try {
+            progress.stage("preparing", 5, 10);
             Snapshot snapshot = transactionTemplate.execute(status -> analysisReportRepository.findWithDetailsById(id)
                     .map(report -> resumeService.findResume(report.getUser(), report.getResumeId())
                             .map(resume -> new Snapshot(report.getPosting(), resume, report.getAiModel()))
@@ -53,20 +58,26 @@ public class ReportGenerator {
                     .orElse(null));
             if (snapshot == null) {
                 log.warn("[onReportRequested] 리포트나 서류가 없어 실패 처리: {}", id);
+                progress.fail();
                 finish(id, null, null);
                 return;
             }
 
+            progress.stage("calculating", 10, 20);
             List<JobPosting> postings = postingService.getAllPostingEntities();
             ReportCalculator.Result result = reportCalculator.calculate(
                     snapshot.posting(), snapshot.resume(), postings, skillService.getDictionary(), "report-" + id);
             Optional<AiService.AiModel> model = snapshot.aiModel() == null ? Optional.empty() : aiService.resolveQuietly(snapshot.aiModel());
-            String summary = reportAiWriter.enrich(result, snapshot.posting(), snapshot.resume(), model);
+            progress.stage("writing", 20, 96);
+            String summary = reportAiWriter.enrich(result, snapshot.posting(), snapshot.resume(), model, progress);
+            progress.stage("saving", 96, 99);
             finish(id, result, summary);
+            progress.complete();
             log.info("[onReportRequested] 리포트 생성 완료: {} (적합도 {}, {})", id, result.fitScore(),
                     model.map(AiService.AiModel::id).orElse("rules"));
         } catch (RuntimeException e) {
             log.error("[onReportRequested] 리포트 생성 실패: {}", id, e);
+            progress.fail();
             finish(id, null, null);
         }
     }

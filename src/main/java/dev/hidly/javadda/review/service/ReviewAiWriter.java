@@ -4,6 +4,7 @@ import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.response.ApiEnum;
 import dev.hidly.javadda.common.response.InvalidParameterException;
 import dev.hidly.javadda.common.text.PiiMasker;
+import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.posting.data.entity.JobPosting;
 import dev.hidly.javadda.report.data.entity.AnalysisReport;
 import dev.hidly.javadda.resume.data.entity.Resume;
@@ -44,7 +45,7 @@ public class ReviewAiWriter {
     }
 
     public Optional<DocumentReviewResponseDto> write(DocType docType, AnalysisReport report, Resume resume, List<String> blogPosts,
-                                                     Optional<AiService.AiModel> model) {
+                                                     Optional<AiService.AiModel> model, Progress progress) {
         JobPosting posting = report.getPosting();
         Input input = new Input(
                 docType.getValue(),
@@ -53,7 +54,9 @@ public class ReviewAiWriter {
                 resume.getParagraphs().stream().limit(MAX_PARAGRAPHS).map(PiiMasker::mask).toList(),
                 blogPosts);
 
-        return aiService.generate(model, "review", input, AiReview.class, 6000).flatMap(reply -> {
+        // 문단을 옮기고 문단마다 피드백을 붙여서, 옮길 문단 길이로 답의 길이를 어림해요.
+        int expectedChars = input.paragraphs().stream().mapToInt(paragraph -> Math.min(paragraph.length(), 600) + 160).sum() + 600;
+        return aiService.generate(model, "review", input, AiReview.class, 6000, progress, expectedChars).flatMap(reply -> {
             List<ReviewParagraphDto> paragraphs = new ArrayList<>();
             for (AiParagraph paragraph : reply.paragraphs() == null ? List.<AiParagraph>of() : reply.paragraphs()) {
                 if (paragraph == null || paragraph.text() == null || paragraph.text().isBlank()) {

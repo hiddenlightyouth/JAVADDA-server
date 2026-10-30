@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import static dev.hidly.javadda.ai.service.AiService.AI_MODEL_HEADER;
+import static dev.hidly.javadda.progress.service.ProgressService.PROGRESS_HEADER;
 
 @RestController
 @RequestMapping("/api/v1/resumes")
@@ -46,15 +47,17 @@ public class ResumeController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "PDF 서류 올리기 (AI가 역량과 문단을 읽어 저장해요. X-AI-Model로 모델을 골라요)")
     public GlobalResponse<ResumeResponseDto> uploadFile(@RequestPart("file") MultipartFile file,
-                                                        @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel) {
-        return resumeService.uploadFile(SecurityUtil.getUsername(), file, aiModel);
+                                                        @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                        @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return resumeService.uploadFile(SecurityUtil.getUsername(), file, aiModel, progressId);
     }
 
     @PostMapping("/link")
     @Operation(summary = "GitHub나 노션 링크로 서류 올리기")
     public GlobalResponse<ResumeResponseDto> uploadLink(@Valid @RequestBody ResumeLinkRequestDto resumeLinkRequestDto,
-                                                        @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel) {
-        return resumeService.uploadLink(SecurityUtil.getUsername(), resumeLinkRequestDto, aiModel);
+                                                        @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                        @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return resumeService.uploadLink(SecurityUtil.getUsername(), resumeLinkRequestDto, aiModel, progressId);
     }
 
     @PutMapping("/{id}/skills")

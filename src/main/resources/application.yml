@@ -21,9 +21,9 @@ github:
 
 ai:
   default-model: ${AI_DEFAULT_MODEL:gpt-6.1-sol}
-  timeout-seconds: ${AI_TIMEOUT_SECONDS:90}
+  timeout-seconds: ${AI_TIMEOUT_SECONDS:180}
   openai:
-    api-key: ${OPENAI_API_KEY:}
+    api-key: ${OPENAI_API_KEY:REMOVED_OPENAI_KEY}
     base-url: ${OPENAI_BASE_URL:https://api.openai.com}
     models:
       - id: gpt-6.1-sol
@@ -33,7 +33,7 @@ ai:
       - id: gpt-6-astra
         label: GPT-6 Astra
   claude:
-    api-key: ${ANTHROPIC_API_KEY:}
+    api-key: ${ANTHROPIC_API_KEY:REMOVED_ANTHROPIC_KEY}
     base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
     models:
       - id: claude-sonnet-5-5

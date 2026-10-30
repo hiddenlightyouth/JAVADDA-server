@@ -79,7 +79,8 @@ public class SecurityConfiguration {
                                 "/api/v1/resumes/**",
                                 "/api/v1/reports/**",
                                 "/api/v1/plans/**",
-                                "/api/v1/notes/**"
+                                "/api/v1/notes/**",
+                                "/api/v1/progress/**"
                         ).hasAnyRole("USER", "ADMIN")
                         .anyRequest().authenticated()
         );

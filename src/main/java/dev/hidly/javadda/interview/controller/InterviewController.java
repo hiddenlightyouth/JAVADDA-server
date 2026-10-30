@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 import static dev.hidly.javadda.ai.service.AiService.AI_MODEL_HEADER;
+import static dev.hidly.javadda.progress.service.ProgressService.PROGRESS_HEADER;
 
 @RestController
 @RequestMapping("/api/v1/reports/{reportId}/questions")
@@ -30,8 +31,9 @@ public class InterviewController {
     @GetMapping
     @Operation(summary = "예상 면접 질문 조회 (나올 확률 순서)")
     public GlobalResponse<List<InterviewQuestionResponseDto>> getQuestions(@PathVariable Long reportId,
-                                                                           @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel) {
-        return interviewService.getQuestions(SecurityUtil.getUsername(), reportId, aiModel);
+                                                                           @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                                           @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return interviewService.getQuestions(SecurityUtil.getUsername(), reportId, aiModel, progressId);
     }
 
     @PostMapping("/{questionId}/answers")
@@ -39,7 +41,8 @@ public class InterviewController {
     public GlobalResponse<PracticeFeedbackResponseDto> submitAnswer(@PathVariable Long reportId,
                                                                     @PathVariable String questionId,
                                                                     @Valid @RequestBody PracticeAnswerRequestDto practiceAnswerRequestDto,
-                                                                    @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel) {
-        return interviewService.submitAnswer(SecurityUtil.getUsername(), reportId, questionId, practiceAnswerRequestDto, aiModel);
+                                                                    @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                                    @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return interviewService.submitAnswer(SecurityUtil.getUsername(), reportId, questionId, practiceAnswerRequestDto, aiModel, progressId);
     }
 }

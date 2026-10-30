@@ -4,6 +4,7 @@ import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.posting.data.entity.JobPosting;
 import dev.hidly.javadda.posting.service.PostingService;
+import dev.hidly.javadda.progress.service.ProgressService;
 import dev.hidly.javadda.report.data.dto.ReportRequestDto;
 import dev.hidly.javadda.report.data.dto.ReportResponseDto;
 import dev.hidly.javadda.report.data.dto.ReportSummaryResponseDto;
@@ -37,6 +38,7 @@ public class ReportService {
     private final ResumeService resumeService;
     private final ApplicationEventPublisher eventPublisher;
     private final AiService aiService;
+    private final ProgressService progressService;
 
     // ---------- 다른 도메인이 쓰는 조회 ----------
 
@@ -110,6 +112,7 @@ public class ReportService {
                         .createdAt(LocalDateTime.now())
                         .build()
         );
+        progressService.forReport(report.getId()).stage("queued", 0, 5);
         eventPublisher.publishEvent(new ReportRequestedEvent(report.getId()));
         log.info("[startReport] 리포트 생성 시작: {} (공고 {}, 서류 {})", report.getId(), posting.getId(), resume.getId());
 
@@ -130,7 +133,9 @@ public class ReportService {
     @Transactional(readOnly = true)
     public GlobalResponse<ReportResponseDto> getReport(String email, Long id) {
         User user = authService.getUserEntity(email);
-        return GlobalResponse.ok(ReportResponseDto.from(getReportEntity(user, id)));
+        AnalysisReport report = getReportEntity(user, id);
+        return GlobalResponse.ok(ReportResponseDto.from(report,
+                report.getStatus() == ReportStatus.DONE ? null : progressService.findReport(report.getId()).orElse(null)));
     }
 
     @Transactional

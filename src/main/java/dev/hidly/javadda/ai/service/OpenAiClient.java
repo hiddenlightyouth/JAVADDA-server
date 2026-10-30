@@ -9,9 +9,11 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.function.IntConsumer;
 
 /**
- * OpenAI Responses API(POST /v1/responses)로 불러요. 답은 Structured Outputs(text.format json_schema, strict)로 받아요.
+ * OpenAI Responses API(POST /v1/responses, stream)로 불러요. 답은 Structured Outputs(text.format json_schema, strict)로 받아요.
+ * response.output_text.delta를 이어 붙이고, response.completed에서 토큰 수를 읽어요.
  */
 @Component
 public class OpenAiClient implements AiClient {
@@ -34,9 +36,10 @@ public class OpenAiClient implements AiClient {
     }
 
     @Override
-    public AiReply send(String model, AiPrompt prompt) {
+    public AiReply send(String model, AiPrompt prompt, IntConsumer onChars) {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("model", model);
+        body.put("stream", true);
         ArrayNode input = body.putArray("input");
         input.addObject().put("role", "system").put("content", prompt.system());
         input.addObject().put("role", "user").put("content", prompt.user());
@@ -47,37 +50,40 @@ public class OpenAiClient implements AiClient {
         format.set("schema", prompt.schema());
         body.put("max_output_tokens", prompt.maxTokens());
 
-        String raw = AiHttp.post(
+        StringBuilder text = new StringBuilder();
+        int[] usage = {0, 0};
+        boolean[] completed = {false};
+        AiHttp.stream(
                 trimSlash(properties.openai().baseUrl()) + "/v1/responses",
                 Map.of("Authorization", "Bearer " + properties.openai().apiKey()),
                 objectMapper.writeValueAsString(body),
-                Duration.ofSeconds(properties.timeoutSeconds()));
-
-        JsonNode response = objectMapper.readTree(raw);
-        String status = response.path("status").asString("");
-        if (!status.isEmpty() && !status.equals("completed")) {
-            throw new AiCallException("status " + status + " " + response.path("incomplete_details").toString(), false);
+                Duration.ofSeconds(properties.timeoutSeconds()),
+                objectMapper,
+                event -> {
+                    switch (event.path("type").asString("")) {
+                        case "response.output_text.delta" -> {
+                            text.append(event.path("delta").asString(""));
+                            onChars.accept(text.length());
+                        }
+                        case "response.refusal.delta", "response.refusal.done" -> throw new AiCallException("refusal", false);
+                        case "response.incomplete" -> throw new AiCallException("incomplete "
+                                + event.path("response").path("incomplete_details").toString(), false);
+                        case "response.failed", "error" -> throw new AiCallException("failed " + event.toString(), false);
+                        case "response.completed" -> {
+                            completed[0] = true;
+                            JsonNode tokens = event.path("response").path("usage");
+                            usage[0] = tokens.path("input_tokens").asInt(0);
+                            usage[1] = tokens.path("output_tokens").asInt(0);
+                        }
+                        default -> {
+                            // 다른 이벤트(추론 요약, 항목 추가)는 쓰지 않아요.
+                        }
+                    }
+                });
+        if (!completed[0] || text.isEmpty()) {
+            throw new AiCallException("stream ended without completed output", false);
         }
-        String text = null;
-        for (JsonNode item : response.path("output")) {
-            if (!item.path("type").asString("").equals("message")) {
-                continue;
-            }
-            for (JsonNode content : item.path("content")) {
-                String type = content.path("type").asString("");
-                if (type.equals("refusal")) {
-                    throw new AiCallException("refusal", false);
-                }
-                if (type.equals("output_text")) {
-                    text = content.path("text").asString("");
-                }
-            }
-        }
-        if (text == null || text.isBlank()) {
-            throw new AiCallException("empty output", false);
-        }
-        JsonNode usage = response.path("usage");
-        return new AiReply(text, usage.path("input_tokens").asInt(0), usage.path("output_tokens").asInt(0));
+        return new AiReply(text.toString(), usage[0], usage[1]);
     }
 
     static String trimSlash(String url) {

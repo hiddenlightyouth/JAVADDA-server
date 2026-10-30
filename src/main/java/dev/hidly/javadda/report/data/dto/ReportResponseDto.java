@@ -1,5 +1,6 @@
 package dev.hidly.javadda.report.data.dto;
 
+import dev.hidly.javadda.progress.data.dto.ProgressResponseDto;
 import dev.hidly.javadda.report.data.entity.AnalysisReport;
 import dev.hidly.javadda.report.data.enums.ReportStatus;
 import dev.hidly.javadda.skill.data.dto.CourseResponseDto;
@@ -22,6 +23,10 @@ public class ReportResponseDto {
     private String companyId;
     private Long resumeId;
     private ReportStatus status;
+    /** 만드는 진행률(0에서 100). done이면 100이에요. */
+    private int progress;
+    /** 지금 하는 일(queued, preparing, calculating, writing, saving, done). 실패하면 failed예요. */
+    private String stage;
     /** 글을 쓴 AI 모델. 규칙으로만 만들었으면 null이에요. */
     private String aiModel;
     private LocalDateTime createdAt;
@@ -36,7 +41,24 @@ public class ReportResponseDto {
     private List<String> alternatives;
 
     public static ReportResponseDto from(AnalysisReport report) {
+        return from(report, null);
+    }
+
+    /** 만드는 중이면 진행률 저장소의 값을 붙여요. 없으면 상태로 정해요. */
+    public static ReportResponseDto from(AnalysisReport report, ProgressResponseDto progress) {
+        int percent = switch (report.getStatus()) {
+            case DONE -> 100;
+            case FAILED -> progress == null ? 0 : progress.getProgress();
+            case PENDING -> progress == null ? 0 : Math.min(99, progress.getProgress());
+        };
+        String stage = switch (report.getStatus()) {
+            case DONE -> "done";
+            case FAILED -> "failed";
+            case PENDING -> progress == null ? "queued" : progress.getStage();
+        };
         return ReportResponseDto.builder()
+                .progress(percent)
+                .stage(stage)
                 .id(report.getId())
                 .postingId(report.getPosting().getId())
                 .companyId(report.getPosting().getCompany().getId())

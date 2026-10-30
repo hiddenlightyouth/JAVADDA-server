@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import static dev.hidly.javadda.ai.service.AiService.AI_MODEL_HEADER;
+import static dev.hidly.javadda.progress.service.ProgressService.PROGRESS_HEADER;
 
 @RestController
 @RequestMapping("/api/v1/reports/{reportId}/reviews")
@@ -23,7 +24,8 @@ public class ReviewController {
     @GetMapping("/{docType}")
     @Operation(summary = "서류 검증 (docType은 coverLetter, resume, portfolio)")
     public GlobalResponse<DocumentReviewResponseDto> getReview(@PathVariable Long reportId, @PathVariable String docType,
-                                                               @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel) {
-        return reviewService.getReview(SecurityUtil.getUsername(), reportId, docType, aiModel);
+                                                               @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                               @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return reviewService.getReview(SecurityUtil.getUsername(), reportId, docType, aiModel, progressId);
     }
 }
