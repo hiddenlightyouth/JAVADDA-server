@@ -30,17 +30,10 @@
         ],
         "additionalProperties": false
       }
-    },
-    "paragraphs": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
     }
   },
   "required": [
-    "skills",
-    "paragraphs"
+    "skills"
   ],
   "additionalProperties": false
 }

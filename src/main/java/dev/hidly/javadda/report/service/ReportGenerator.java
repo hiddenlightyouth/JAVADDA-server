@@ -13,6 +13,7 @@ import dev.hidly.javadda.resume.service.ResumeService;
 import dev.hidly.javadda.skill.service.SkillService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -40,8 +41,9 @@ public class ReportGenerator {
     private final AiService aiService;
     private final TransactionTemplate transactionTemplate;
     private final ProgressService progressService;
+    private final ApplicationEventPublisher eventPublisher;
 
-    private record Snapshot(JobPosting posting, Resume resume, String aiModel) {
+    private record Snapshot(JobPosting posting, Resume resume, String aiModel, String email) {
     }
 
     @Async
@@ -53,7 +55,7 @@ public class ReportGenerator {
             progress.stage("preparing", 5, 10);
             Snapshot snapshot = transactionTemplate.execute(status -> analysisReportRepository.findWithDetailsById(id)
                     .map(report -> resumeService.findResume(report.getUser(), report.getResumeId())
-                            .map(resume -> new Snapshot(report.getPosting(), resume, report.getAiModel()))
+                            .map(resume -> new Snapshot(report.getPosting(), resume, report.getAiModel(), report.getUser().getEmail()))
                             .orElse(null))
                     .orElse(null));
             if (snapshot == null) {
@@ -73,6 +75,8 @@ public class ReportGenerator {
             progress.stage("saving", 96, 99);
             finish(id, result, summary);
             progress.complete();
+            // 서류 검증과 예상 질문을 뒤에서 미리 만들어 두면, 탭을 열 때 기다리지 않아요.
+            eventPublisher.publishEvent(new ReportCompletedEvent(id, snapshot.email(), model.map(AiService.AiModel::id).orElse(null)));
             log.info("[onReportRequested] 리포트 생성 완료: {} (적합도 {}, {})", id, result.fitScore(),
                     model.map(AiService.AiModel::id).orElse("rules"));
         } catch (RuntimeException e) {

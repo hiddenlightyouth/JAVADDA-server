@@ -3,6 +3,9 @@ package dev.hidly.javadda.progress.service;
 import dev.hidly.javadda.progress.data.dto.ProgressResponseDto;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
@@ -25,6 +28,8 @@ public class Progress {
     private long lastWrite;
     private int lastWritten = -1;
     private String lastStage = "";
+    /** 이 진행률을 그대로 따라 보여줄 다른 진행률이에요. 같은 일을 기다리는 다른 요청이 붙어요(SingleFlight). */
+    private final List<Progress> mirrors = new CopyOnWriteArrayList<>();
 
     Progress(Consumer<ProgressResponseDto> sink) {
         this.sink = sink;
@@ -77,8 +82,62 @@ public class Progress {
         return current;
     }
 
+    /** 이 일의 진행률을 other에도 그대로 보여줘요. 이미 진행된 값부터 바로 알려요. */
+    public void mirrorTo(Progress other) {
+        if (other == this) {
+            return;
+        }
+        mirrors.add(other);
+        String stageNow;
+        int currentNow;
+        synchronized (this) {
+            stageNow = stage;
+            currentNow = current;
+        }
+        other.follow(stageNow, currentNow);
+    }
+
+    private synchronized void follow(String nextStage, int value) {
+        if (!"running".equals(status)) {
+            return;
+        }
+        stage = nextStage;
+        start = Math.max(current, value);
+        end = Math.max(start, end);
+        current = Math.max(current, value);
+        write(false);
+    }
+
+    /**
+     * 지금 단계를 count개의 일로 나눠요. 나눈 일이 저마다 0에서 1을 알리면, 이 단계는 그 평균만큼 차요.
+     * AI를 여러 번 나란히 부를 때 써요. 나눈 진행률의 단계나 끝은 이 진행률에 영향이 없어요.
+     */
+    public List<Progress> split(int count) {
+        double[] parts = new double[Math.max(1, count)];
+        List<Progress> children = new ArrayList<>();
+        for (int index = 0; index < parts.length; index++) {
+            int slot = index;
+            children.add(new Progress(null) {
+                @Override
+                public void fraction(double value) {
+                    double average;
+                    synchronized (parts) {
+                        parts[slot] = Math.max(parts[slot], Math.max(0, Math.min(1, value)));
+                        double sum = 0;
+                        for (double part : parts) {
+                            sum += part;
+                        }
+                        average = sum / parts.length;
+                    }
+                    Progress.this.fraction(average);
+                }
+            });
+        }
+        return children;
+    }
+
     private void write(boolean force) {
-        if (sink == null) {
+        if (sink == null && mirrors.isEmpty()) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -92,15 +151,23 @@ public class Progress {
         lastWrite = now;
         lastWritten = current;
         lastStage = stage;
-        try {
-            sink.accept(ProgressResponseDto.builder()
-                    .progress(current)
-                    .stage(stage)
-                    .status(status)
-                    .updatedAt(LocalDateTime.now())
-                    .build());
-        } catch (RuntimeException ignored) {
-            // 진행률을 못 남겨도 본래 일은 계속해요.
+        if (sink != null) {
+            try {
+                sink.accept(ProgressResponseDto.builder()
+                        .progress(current)
+                        .stage(stage)
+                        .status(status)
+                        .updatedAt(LocalDateTime.now())
+                        .build());
+            } catch (RuntimeException ignored) {
+                // 진행률을 못 남겨도 본래 일은 계속해요.
+            }
+        }
+        // 따라 보여주는 쪽은 진행 중인 값만 받아요. 끝(done, failed)은 그쪽 요청이 스스로 남겨요.
+        if ("running".equals(status)) {
+            for (Progress mirror : mirrors) {
+                mirror.follow(stage, current);
+            }
         }
     }
 }

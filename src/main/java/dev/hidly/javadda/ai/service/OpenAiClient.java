@@ -49,6 +49,10 @@ public class OpenAiClient implements AiClient {
         format.put("strict", true);
         format.set("schema", prompt.schema());
         body.put("max_output_tokens", prompt.maxTokens());
+        // 생각하는 양(reasoning token)이 기다리는 시간의 대부분이라, 정해 둔 만큼만 생각하게 해요.
+        if (properties.effort() != null && !properties.effort().isBlank()) {
+            body.putObject("reasoning").put("effort", properties.effort());
+        }
 
         StringBuilder text = new StringBuilder();
         int[] usage = {0, 0};

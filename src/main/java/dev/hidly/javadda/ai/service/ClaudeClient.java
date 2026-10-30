@@ -43,7 +43,12 @@ public class ClaudeClient implements AiClient {
         body.put("stream", true);
         body.put("system", prompt.system());
         body.putArray("messages").addObject().put("role", "user").put("content", prompt.user());
-        ObjectNode format = body.putObject("output_config").putObject("format");
+        ObjectNode outputConfig = body.putObject("output_config");
+        // 생각하는 양과 답의 길이를 정해 둔 만큼만 쓰게 해요. 낮을수록 빨라요.
+        if (properties.effort() != null && !properties.effort().isBlank()) {
+            outputConfig.put("effort", properties.effort());
+        }
+        ObjectNode format = outputConfig.putObject("format");
         format.put("type", "json_schema");
         format.set("schema", prompt.schema());
 

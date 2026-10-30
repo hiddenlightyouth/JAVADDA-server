@@ -13,6 +13,7 @@ import dev.hidly.javadda.interview.data.repository.InterviewQuestionSetRepositor
 import dev.hidly.javadda.interview.data.repository.PracticeAnswerRepository;
 import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.progress.service.ProgressService;
+import dev.hidly.javadda.progress.service.SingleFlight;
 import dev.hidly.javadda.report.data.entity.AnalysisReport;
 import dev.hidly.javadda.report.service.ReportService;
 import dev.hidly.javadda.resume.data.entity.Resume;
@@ -48,9 +49,38 @@ public class InterviewService {
     private final PracticeAnswerRepository practiceAnswerRepository;
     private final AiService aiService;
     private final ProgressService progressService;
+    /** 같은 리포트의 질문을 동시에 두 번 만들지 않아요(미리 만들기와 사용자의 요청이 겹칠 때). */
+    private final SingleFlight<List<InterviewQuestionResponseDto>> flights = new SingleFlight<>();
 
     private List<InterviewQuestionResponseDto> questionsOf(User user, AnalysisReport report, Optional<AiService.AiModel> model,
                                                            Progress progress, int from, int to) {
+        Optional<InterviewQuestionSet> saved = questionSetRepository.findByReportId(report.getId());
+        if (saved.isPresent()) {
+            return saved.get().getQuestions();
+        }
+        progress.stage("writingQuestions", from, to);
+        return flights.run(String.valueOf(report.getId()), progress, running -> writeQuestions(user, report, model, running));
+    }
+
+    /**
+     * 리포트를 다 만들면 뒤에서 불러요. 아직 없는 예상 질문을 미리 만들어 저장해요. 이미 있거나 만들고 있으면 넘어가요.
+     */
+    public void prefetch(String email, Long reportId, Optional<AiService.AiModel> model) {
+        try {
+            if (flights.isRunning(String.valueOf(reportId)) || questionSetRepository.findByReportId(reportId).isPresent()) {
+                return;
+            }
+            User user = authService.getUserEntity(email);
+            AnalysisReport report = reportService.getDoneReportEntity(user, reportId);
+            questionsOf(user, report, model, Progress.none(), 0, 100);
+        } catch (RuntimeException e) {
+            log.warn("[prefetch] 예상 질문을 미리 만들지 못함: {} {}", reportId, e.getMessage());
+        }
+    }
+
+    private List<InterviewQuestionResponseDto> writeQuestions(User user, AnalysisReport report, Optional<AiService.AiModel> model,
+                                                              Progress progress) {
+        // 기다리는 사이에 다른 쪽(미리 만들기)이 저장했으면 그것을 써요.
         Optional<InterviewQuestionSet> saved = questionSetRepository.findByReportId(report.getId());
         if (saved.isPresent()) {
             return saved.get().getQuestions();
@@ -59,7 +89,6 @@ public class InterviewService {
                 .orElseThrow(ResumeNotFoundException::new);
         List<String> blogTitles = blogService.findLatestPostTitles(report.getPosting().getCompany().getId(), 3);
 
-        progress.stage("writingQuestions", from, to);
         Optional<List<InterviewQuestionResponseDto>> written = interviewAiWriter.writeQuestions(report, resume, blogTitles, model, progress);
         List<InterviewQuestionResponseDto> questions = written
                 .orElseGet(() -> questionGenerator.generate(report, resume, blogTitles.stream().findFirst()));
