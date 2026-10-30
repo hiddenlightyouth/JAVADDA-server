@@ -8,6 +8,48 @@ spring:
   jpa:
     open-in-view: false
     database-platform: org.hibernate.dialect.MariaDBDialect
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+seed:
+  enabled: ${SEED_ENABLED:true}
+
+github:
+  token: ${GITHUB_TOKEN:}
+
+ai:
+  default-model: ${AI_DEFAULT_MODEL:gpt-6.1-sol}
+  timeout-seconds: ${AI_TIMEOUT_SECONDS:90}
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+    models:
+      - id: gpt-6.1-sol
+        label: GPT-6.1 Sol
+      - id: gpt-6-luna
+        label: GPT-6 Luna
+      - id: gpt-6-astra
+        label: GPT-6 Astra
+  claude:
+    api-key: ${ANTHROPIC_API_KEY:}
+    base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    models:
+      - id: claude-sonnet-5-5
+        label: Claude Sonnet 5.5
+      - id: claude-haiku-5-5
+        label: Claude Haiku 5.5
+      - id: claude-opus-5-5
+        label: Claude Opus 5.5
+
+crawl:
+  enabled: ${CRAWL_ENABLED:true}
+  cron: ${CRAWL_CRON:0 0 4 * * *}
+  on-startup: ${CRAWL_ON_STARTUP:false}
+  max-new-postings-per-source: ${CRAWL_MAX_POSTINGS:20}
+  max-new-posts-per-blog: ${CRAWL_MAX_POSTS:5}
+  request-delay-ms: ${CRAWL_DELAY_MS:500}
 
 jwt:
   access-token:

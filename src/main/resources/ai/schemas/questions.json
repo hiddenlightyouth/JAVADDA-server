@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "properties": {
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "tech",
+              "project",
+              "cs",
+              "culture"
+            ]
+          },
+          "probability": {
+            "type": "number"
+          },
+          "sourceType": {
+            "type": "string",
+            "enum": [
+              "paragraph",
+              "gap",
+              "strength",
+              "blog",
+              "corpus"
+            ]
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "intent": {
+            "type": "string"
+          },
+          "answerPoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "followUp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "category",
+          "probability",
+          "sourceType",
+          "sourceLabel",
+          "intent",
+          "answerPoints",
+          "followUp"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "questions"
+  ],
+  "additionalProperties": false
+}

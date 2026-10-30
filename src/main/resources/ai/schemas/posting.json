@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "properties": {
+    "relevant": {
+      "type": "boolean"
+    },
+    "family": {
+      "type": "string",
+      "enum": [
+        "backend",
+        "frontend",
+        "mobile",
+        "data",
+        "devops"
+      ]
+    },
+    "career": {
+      "type": "string",
+      "enum": [
+        "entry",
+        "junior",
+        "any",
+        "senior"
+      ]
+    },
+    "location": {
+      "type": "string"
+    },
+    "required": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "preferred": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "summary": {
+      "type": "string"
+    },
+    "deadline": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "relevant",
+    "family",
+    "career",
+    "location",
+    "required",
+    "preferred",
+    "summary",
+    "deadline"
+  ],
+  "additionalProperties": false
+}
