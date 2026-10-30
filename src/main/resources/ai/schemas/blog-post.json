@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string"
+    },
+    "themes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "ai-agent",
+          "ai-dev",
+          "ai-platform",
+          "ai-model",
+          "llm-cost",
+          "data-platform",
+          "db-ops",
+          "infra",
+          "observability",
+          "frontend",
+          "architecture",
+          "test-auto",
+          "recommend",
+          "search"
+        ]
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "themes",
+    "skills"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "score": {
+      "type": "integer"
+    },
+    "good": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "improve": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rephrase": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "followUp": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "score",
+    "good",
+    "improve",
+    "rephrase",
+    "followUp"
+  ],
+  "additionalProperties": false
+}

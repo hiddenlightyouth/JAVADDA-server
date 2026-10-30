@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "properties": {
+    "headline": {
+      "type": "string"
+    },
+    "analysis": {
+      "type": "string"
+    },
+    "concerns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "posts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "posts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "interview": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "headline",
+    "analysis",
+    "concerns",
+    "interview"
+  ],
+  "additionalProperties": false
+}

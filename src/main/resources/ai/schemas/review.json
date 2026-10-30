@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string"
+    },
+    "paragraphs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "good",
+                "fix",
+                "missing",
+                "interview"
+              ]
+            }
+          },
+          "feedback": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "tags",
+          "feedback"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "appealMore": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "paragraphs",
+    "appealMore"
+  ],
+  "additionalProperties": false
+}
