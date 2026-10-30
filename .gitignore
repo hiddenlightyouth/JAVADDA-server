@@ -36,3 +36,10 @@ out/
 ### VS Code ###
 .vscode/
 .DS_Store
+
+### Claude ###
+.claude/settings.local.json
+
+### 환경 변수 ###
+.env
+.env.*
