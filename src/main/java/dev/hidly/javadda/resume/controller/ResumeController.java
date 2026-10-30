@@ -1,0 +1,78 @@
+package dev.hidly.javadda.resume.controller;
+
+import dev.hidly.javadda.common.response.GlobalResponse;
+import dev.hidly.javadda.common.security.SecurityUtil;
+import dev.hidly.javadda.resume.data.dto.ResumeLinkRequestDto;
+import dev.hidly.javadda.resume.data.dto.ResumeResponseDto;
+import dev.hidly.javadda.resume.data.dto.ResumeShelfResponseDto;
+import dev.hidly.javadda.resume.data.dto.ResumeSkillsRequestDto;
+import dev.hidly.javadda.resume.service.ResumeService;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import static dev.hidly.javadda.ai.service.AiService.AI_MODEL_HEADER;
+
+@RestController
+@RequestMapping("/api/v1/resumes")
+@RequiredArgsConstructor
+public class ResumeController {
+    private final ResumeService resumeService;
+
+    @GetMapping
+    @Operation(summary = "내 서류 목록과 대표 서류 조회")
+    public GlobalResponse<ResumeShelfResponseDto> getShelf() {
+        return resumeService.getShelf(SecurityUtil.getUsername());
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "서류 조회")
+    public GlobalResponse<ResumeResponseDto> getResume(@PathVariable Long id) {
+        return resumeService.getResume(SecurityUtil.getUsername(), id);
+    }
+
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "PDF 서류 올리기 (AI가 역량과 문단을 읽어 저장해요. X-AI-Model로 모델을 골라요)")
+    public GlobalResponse<ResumeResponseDto> uploadFile(@RequestPart("file") MultipartFile file,
+                                                        @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel) {
+        return resumeService.uploadFile(SecurityUtil.getUsername(), file, aiModel);
+    }
+
+    @PostMapping("/link")
+    @Operation(summary = "GitHub나 노션 링크로 서류 올리기")
+    public GlobalResponse<ResumeResponseDto> uploadLink(@Valid @RequestBody ResumeLinkRequestDto resumeLinkRequestDto,
+                                                        @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel) {
+        return resumeService.uploadLink(SecurityUtil.getUsername(), resumeLinkRequestDto, aiModel);
+    }
+
+    @PutMapping("/{id}/skills")
+    @Operation(summary = "서류의 역량 고치기")
+    public GlobalResponse<ResumeResponseDto> updateSkills(@PathVariable Long id,
+                                                          @Valid @RequestBody ResumeSkillsRequestDto resumeSkillsRequestDto) {
+        return resumeService.updateSkills(SecurityUtil.getUsername(), id, resumeSkillsRequestDto);
+    }
+
+    @PutMapping("/{id}/primary")
+    @Operation(summary = "대표 이력서로 정하기")
+    public GlobalResponse<ResumeResponseDto> setPrimary(@PathVariable Long id) {
+        return resumeService.setPrimary(SecurityUtil.getUsername(), id);
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "서류 지우기")
+    public GlobalResponse<Void> deleteResume(@PathVariable Long id) {
+        return resumeService.deleteResume(SecurityUtil.getUsername(), id);
+    }
+}

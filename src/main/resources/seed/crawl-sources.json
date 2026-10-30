@@ -1,0 +1,21 @@
+[
+  { "companyId": "toss", "kind": "TOSS", "target": "", "label": "" },
+  { "companyId": "kakao", "kind": "KAKAO", "target": "", "label": "" },
+  { "companyId": "naver", "kind": "NAVER", "target": "", "label": "" },
+  { "companyId": "woowa", "kind": "WOOWA", "target": "", "label": "" },
+  { "companyId": "coupang", "kind": "GREENHOUSE", "target": "coupang", "label": "" },
+  { "companyId": "line", "kind": "LINE", "target": "", "label": "" },
+  { "companyId": "daangn", "kind": "GREENHOUSE", "target": "daangn", "label": "" },
+  { "companyId": "musinsa", "kind": "GREETING", "target": "musinsa", "label": "" },
+  { "companyId": "zigbang", "kind": "GREETING", "target": "zigbang", "label": "" },
+  { "companyId": "toss", "kind": "BLOG_RSS", "target": "https://toss.tech/rss.xml", "label": "토스 테크" },
+  { "companyId": "kakao", "kind": "BLOG_RSS", "target": "https://tech.kakao.com/feed/", "label": "카카오 테크" },
+  { "companyId": "naver", "kind": "BLOG_RSS", "target": "https://d2.naver.com/d2.atom", "label": "네이버 D2" },
+  { "companyId": "woowa", "kind": "BLOG_RSS", "target": "https://techblog.woowahan.com/feed/", "label": "우아한형제들 기술블로그" },
+  { "companyId": "coupang", "kind": "BLOG_RSS", "target": "https://medium.com/feed/coupang-engineering", "label": "미디엄" },
+  { "companyId": "line", "kind": "BLOG_RSS", "target": "https://techblog.lycorp.co.jp/ko/feed/index.xml", "label": "LY Corporation Tech Blog" },
+  { "companyId": "daangn", "kind": "BLOG_RSS", "target": "https://medium.com/feed/daangn", "label": "미디엄" },
+  { "companyId": "musinsa", "kind": "BLOG_RSS", "target": "https://medium.com/feed/musinsa-tech", "label": "미디엄" },
+  { "companyId": "zigbang", "kind": "BLOG_RSS", "target": "https://medium.com/feed/zigbang", "label": "미디엄" },
+  { "companyId": "wanted", "kind": "BLOG_RSS", "target": "https://medium.com/feed/wantedjobs", "label": "미디엄" }
+]
