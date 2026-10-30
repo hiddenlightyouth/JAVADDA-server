@@ -61,6 +61,37 @@ public class PostingService {
         jobPostingRepository.save(posting);
     }
 
+    /** 모은 공고의 원문 주소를 채용 페이지의 지금 주소로 바꿔요. */
+    @Transactional
+    public void refreshUrls(Map<String, String> urls) {
+        if (urls.isEmpty()) {
+            return;
+        }
+        for (JobPosting posting : jobPostingRepository.findAllById(urls.keySet())) {
+            String url = urls.get(posting.getId());
+            if (url != null && !url.isBlank() && !url.equals(posting.getUrl())) {
+                posting.setUrl(url.length() <= 1000 ? url : url.substring(0, 1000));
+            }
+        }
+    }
+
+    /**
+     * 실제 공고를 모으기 시작하면 보기 공고(SEED)를 모두 닫아요. 보기 공고의 원문 주소는 회사 채용 첫 화면이라, 실제 공고와 섞이면 헷갈려요.
+     * 닫은 수를 돌려줘요.
+     */
+    @Transactional
+    public int closeSeedPostings() {
+        LocalDateTime now = LocalDateTime.now();
+        int closed = 0;
+        for (JobPosting posting : jobPostingRepository.findOpenWithCompany()) {
+            if (posting.getOrigin() != PostingOrigin.CRAWL) {
+                posting.setClosedAt(now);
+                closed++;
+            }
+        }
+        return closed;
+    }
+
     /**
      * 채용 페이지의 지금 목록에 맞춰 기업의 공고를 열고 닫아요. 목록에 없는 모은 공고는 닫고, 있는 것은 다시 열어요.
      * 실제 공고가 하나라도 있으면 그 기업의 보기 공고(SEED)는 닫아요. 닫은 공고 수를 돌려줘요.

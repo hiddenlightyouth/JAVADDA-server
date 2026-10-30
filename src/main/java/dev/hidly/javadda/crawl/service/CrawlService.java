@@ -8,6 +8,7 @@ import dev.hidly.javadda.crawl.data.dto.CrawlSourceResponseDto;
 import dev.hidly.javadda.crawl.data.entity.CrawlSource;
 import dev.hidly.javadda.crawl.data.exception.CrawlRunningException;
 import dev.hidly.javadda.crawl.data.repository.CrawlSourceRepository;
+import dev.hidly.javadda.posting.service.PostingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -33,6 +34,7 @@ public class CrawlService {
     private final CompanyService companyService;
     private final PostingCrawler postingCrawler;
     private final BlogCrawler blogCrawler;
+    private final PostingService postingService;
     private final AiService aiService;
     private final CrawlProperties properties;
     private final ThreadPoolTaskExecutor taskExecutor;
@@ -67,12 +69,19 @@ public class CrawlService {
         try {
             Optional<AiService.AiModel> model = aiService.resolve(null);
             log.info("[run] 모으기 시작: {} ({})", target, model.map(AiService.AiModel::id).orElse("rules"));
+            boolean collected = false;
             for (CrawlSource source : crawlSourceRepository.findAllByEnabledTrueOrderByIdAsc()) {
                 boolean blog = source.getKind().isBlog();
                 if ((target == Target.POSTINGS && blog) || (target == Target.BLOGS && !blog)) {
                     continue;
                 }
-                runSource(source, model);
+                collected |= runSource(source, model) && !blog;
+            }
+            if (collected) {
+                int closed = postingService.closeSeedPostings();
+                if (closed > 0) {
+                    log.info("[run] 실제 공고가 모여 보기 공고 {}개를 닫았어요", closed);
+                }
             }
             log.info("[run] 모으기 끝: {}", target);
         } finally {
@@ -80,11 +89,12 @@ public class CrawlService {
         }
     }
 
-    private void runSource(CrawlSource source, Optional<AiService.AiModel> model) {
+    /** 목록을 받았으면 true예요(새 공고가 없어도). */
+    private boolean runSource(CrawlSource source, Optional<AiService.AiModel> model) {
         Optional<Company> company = companyService.findCompany(source.getCompanyId());
         if (company.isEmpty()) {
             log.warn("[runSource] 없는 기업의 출처예요: {}", source.getCompanyId());
-            return;
+            return false;
         }
         int added = 0;
         String error = null;
@@ -100,6 +110,7 @@ public class CrawlService {
         source.setLastAdded(added);
         source.setLastError(error == null ? null : error.substring(0, Math.min(500, error.length())));
         crawlSourceRepository.save(source);
+        return error == null;
     }
 
     public GlobalResponse<List<CrawlSourceResponseDto>> getSources() {

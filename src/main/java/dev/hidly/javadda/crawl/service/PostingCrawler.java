@@ -58,12 +58,16 @@ public class PostingCrawler {
                 .collect(Collectors.toMap(CrawledItem::getExternalId, Function.identity(), (a, b) -> a));
 
         Set<String> openIds = new HashSet<>();
+        Map<String, String> urls = new java.util.HashMap<>();
         for (RawPosting raw : listed) {
             CrawledItem item = seen.get(raw.externalId());
             if (item != null && item.getPostingId() != null) {
                 openIds.add(item.getPostingId());
+                urls.put(item.getPostingId(), raw.url());
             }
         }
+        // 채용 페이지가 공고 주소를 바꿨을 수 있어서, 이미 올린 공고의 원문 주소를 늘 새로 맞춰요.
+        postingService.refreshUrls(urls);
 
         int added = 0;
         int read = 0;
