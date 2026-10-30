@@ -4,6 +4,8 @@ import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.blog.service.BlogService;
 import dev.hidly.javadda.common.response.ApiEnum;
 import dev.hidly.javadda.common.response.GlobalResponse;
+import dev.hidly.javadda.progress.service.Progress;
+import dev.hidly.javadda.progress.service.ProgressService;
 import dev.hidly.javadda.report.data.entity.AnalysisReport;
 import dev.hidly.javadda.report.service.ReportService;
 import dev.hidly.javadda.resume.data.entity.Resume;
@@ -42,16 +44,32 @@ public class ReviewService {
     private final ReviewAiWriter reviewAiWriter;
     private final DocumentReviewRepository documentReviewRepository;
     private final AiService aiService;
+    private final ProgressService progressService;
 
-    public GlobalResponse<DocumentReviewResponseDto> getReview(String email, Long reportId, String docType, String aiModel) {
+    public GlobalResponse<DocumentReviewResponseDto> getReview(String email, Long reportId, String docType, String aiModel,
+                                                               String progressId) {
         DocType type = ApiEnum.from(DocType.class, docType);
         Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
+        try {
+            DocumentReviewResponseDto review = review(email, reportId, type, model, progress);
+            progress.complete();
+            return GlobalResponse.ok(review);
+        } catch (RuntimeException e) {
+            progress.fail();
+            throw e;
+        }
+    }
+
+    private DocumentReviewResponseDto review(String email, Long reportId, DocType type, Optional<AiService.AiModel> model,
+                                             Progress progress) {
+        progress.stage("preparing", 0, 8);
         User user = authService.getUserEntity(email);
         AnalysisReport report = reportService.getDoneReportEntity(user, reportId);
 
         Optional<DocumentReview> cached = documentReviewRepository.findByReportIdAndDocType(report.getId(), type);
         if (cached.isPresent()) {
-            return GlobalResponse.ok(cached.get().getContent());
+            return cached.get().getContent();
         }
 
         Resume resume = resumeService.findResumeOrPrimary(user, report.getResumeId())
@@ -59,11 +77,12 @@ public class ReviewService {
         String companyId = report.getPosting().getCompany().getId();
         List<String> blogTitles = blogService.findLatestPostTitles(companyId, 3);
 
-        Optional<DocumentReviewResponseDto> written = reviewAiWriter.write(type, report, resume, blogTitles, model);
+        progress.stage("reviewing", 8, 97);
+        Optional<DocumentReviewResponseDto> written = reviewAiWriter.write(type, report, resume, blogTitles, model, progress);
         if (written.isEmpty()) {
-            return GlobalResponse.ok(documentReviewer.review(type, report, resume, skillService.getDictionary(),
-                    blogTitles.stream().findFirst()));
+            return documentReviewer.review(type, report, resume, skillService.getDictionary(), blogTitles.stream().findFirst());
         }
+        progress.stage("saving", 97, 99);
         try {
             documentReviewRepository.save(DocumentReview.builder()
                     .report(report)
@@ -75,6 +94,6 @@ public class ReviewService {
         } catch (DataIntegrityViolationException e) {
             log.info("[getReview] 같은 서류 검증을 동시에 만들어 먼저 저장된 것을 둬요: {} {}", reportId, type);
         }
-        return GlobalResponse.ok(written.get());
+        return written.get();
     }
 }

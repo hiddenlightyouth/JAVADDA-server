@@ -2,6 +2,7 @@ package dev.hidly.javadda.resume.service;
 
 import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.text.PiiMasker;
+import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.resume.data.dto.ResumeSkillDto;
 import dev.hidly.javadda.skill.service.SkillDictionary;
 import dev.hidly.javadda.skill.service.SkillService;
@@ -47,13 +48,15 @@ public class ResumeAiAnalyzer {
     record Input(String documentName, String source, List<String> knownSkills, String text) {
     }
 
-    public Result analyze(String rawText, String documentName, String source, Optional<AiService.AiModel> model) {
+    public Result analyze(String rawText, String documentName, String source, Optional<AiService.AiModel> model, Progress progress) {
         String masked = PiiMasker.mask(rawText);
         String text = masked.length() <= MAX_INPUT ? masked : masked.substring(0, MAX_INPUT);
         SkillDictionary dictionary = skillService.getDictionary();
 
+        // 답은 서류 문단을 옮긴 것과 역량 목록이라, 원문 길이로 답의 길이를 어림해요.
+        int expectedChars = Math.min(text.length(), 12_000) + 2_500;
         Optional<AiResume> reply = aiService.generate(model, "resume",
-                new Input(documentName, source, dictionary.names(), text), AiResume.class, 8000);
+                new Input(documentName, source, dictionary.names(), text), AiResume.class, 8000, progress, expectedChars);
         if (reply.isEmpty() || reply.get().skills() == null) {
             ResumeAnalyzer.Analysis rules = ruleAnalyzer.analyze(masked);
             return new Result(rules.skills(), rules.paragraphs(), RULES);

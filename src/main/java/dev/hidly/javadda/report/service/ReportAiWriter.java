@@ -2,6 +2,7 @@ package dev.hidly.javadda.report.service;
 
 import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.text.PiiMasker;
+import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.posting.data.entity.JobPosting;
 import dev.hidly.javadda.report.data.dto.ExpectedQuestionDto;
 import dev.hidly.javadda.report.data.dto.SkillGapDto;
@@ -49,7 +50,8 @@ public class ReportAiWriter {
     }
 
     /** 다시 쓴 해설을 돌려줘요. 갭은 그 자리에서 고쳐요. AI를 못 쓰면 규칙의 해설이에요. */
-    public String enrich(ReportCalculator.Result result, JobPosting posting, Resume resume, Optional<AiService.AiModel> model) {
+    public String enrich(ReportCalculator.Result result, JobPosting posting, Resume resume, Optional<AiService.AiModel> model,
+                         Progress progress) {
         Input input = new Input(
                 new PostingInput(posting.getCompany().getName(), posting.getTitle(), posting.getFamily().getValue(),
                         posting.getCareer().getValue(), posting.getSummary(), posting.getRequired(), posting.getPreferred()),
@@ -60,7 +62,9 @@ public class ReportAiWriter {
                                 gap.getEvidence() == null ? "" : gap.getEvidence()))
                         .toList());
 
-        Optional<AiReport> reply = aiService.generate(model, "report", input, AiReport.class, 12000);
+        // 갭마다 근거, 계획, 질문 두 개를 써서 갭 수로 답의 길이를 어림해요.
+        int expectedChars = result.gaps().size() * 480 + 400;
+        Optional<AiReport> reply = aiService.generate(model, "report", input, AiReport.class, 12000, progress, expectedChars);
         if (reply.isEmpty()) {
             return result.summary();
         }

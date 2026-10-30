@@ -2,6 +2,8 @@ package dev.hidly.javadda.resume.service;
 
 import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.response.GlobalResponse;
+import dev.hidly.javadda.progress.service.Progress;
+import dev.hidly.javadda.progress.service.ProgressService;
 import dev.hidly.javadda.resume.data.dto.ResumeLinkRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeResponseDto;
 import dev.hidly.javadda.resume.data.dto.ResumeShelfResponseDto;
@@ -40,6 +42,7 @@ public class ResumeService {
     private final ResumeTextReader resumeTextReader;
     private final ResumeAiAnalyzer resumeAiAnalyzer;
     private final AiService aiService;
+    private final ProgressService progressService;
     private final SkillService skillService;
 
     // ---------- 다른 도메인이 쓰는 조회 ----------
@@ -87,39 +90,63 @@ public class ResumeService {
     }
 
     /** PDF를 읽어 서류를 만들어요. 글자를 꺼내고 AI가 읽는 동안 트랜잭션을 잡지 않아요. */
-    public GlobalResponse<ResumeResponseDto> uploadFile(String email, MultipartFile file, String aiModel) {
+    public GlobalResponse<ResumeResponseDto> uploadFile(String email, MultipartFile file, String aiModel, String progressId) {
         Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
         User user = authService.getUserEntity(email);
         String fileName = file == null ? null : file.getOriginalFilename();
         if (fileName == null || !fileName.toLowerCase().endsWith(".pdf")) {
+            progress.fail();
             throw new ResumeFileInvalidException();
         }
-        String text = resumeTextReader.readPdf(file);
-        Resume resume = saveResume(user, fileName, ResumeSource.PDF, null, text, model);
+        Resume resume = tracked(progress, () -> {
+            progress.stage("reading", 0, 12);
+            String text = resumeTextReader.readPdf(file);
+            return saveResume(user, fileName, ResumeSource.PDF, null, text, model, progress);
+        });
         log.info("[uploadFile] PDF 서류 등록: {} ({}개 역량, {})", email, resume.getSkills().size(), resume.getAnalyzedBy());
 
         return GlobalResponse.ok(ResumeResponseDto.from(resume));
     }
 
     /** GitHub나 노션 링크를 읽어 서류를 만들어요. */
-    public GlobalResponse<ResumeResponseDto> uploadLink(String email, ResumeLinkRequestDto resumeLinkRequestDto, String aiModel) {
+    public GlobalResponse<ResumeResponseDto> uploadLink(String email, ResumeLinkRequestDto resumeLinkRequestDto, String aiModel,
+                                                        String progressId) {
         Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
         User user = authService.getUserEntity(email);
         String link = resumeLinkRequestDto.getLink().strip();
-        ResumeTextReader.LinkDocument document = resumeTextReader.readLink(link);
-        String name = link.replaceFirst("(?i)^https?://", "");
-        Resume resume = saveResume(user, name, document.source(), link, document.text(), model);
+        Resume resume = tracked(progress, () -> {
+            progress.stage("reading", 0, 15);
+            ResumeTextReader.LinkDocument document = resumeTextReader.readLink(link);
+            String name = link.replaceFirst("(?i)^https?://", "");
+            return saveResume(user, name, document.source(), link, document.text(), model, progress);
+        });
         log.info("[uploadLink] 링크 서류 등록: {} ({}개 역량, {})", email, resume.getSkills().size(), resume.getAnalyzedBy());
 
         return GlobalResponse.ok(ResumeResponseDto.from(resume));
     }
 
+    /** 일이 실패하면 진행률을 failed로, 끝나면 done으로 남겨요. */
+    private static <T> T tracked(Progress progress, java.util.function.Supplier<T> work) {
+        try {
+            T result = work.get();
+            progress.complete();
+            return result;
+        } catch (RuntimeException e) {
+            progress.fail();
+            throw e;
+        }
+    }
+
     private Resume saveResume(User user, String name, ResumeSource source, String link, String text,
-                              Optional<AiService.AiModel> model) {
+                              Optional<AiService.AiModel> model, Progress progress) {
         if (text == null || text.isBlank()) {
             throw new ResumeParseFailedException();
         }
-        ResumeAiAnalyzer.Result analysis = resumeAiAnalyzer.analyze(text, name, source.getValue(), model);
+        progress.stage("analyzing", progress.current(), 92);
+        ResumeAiAnalyzer.Result analysis = resumeAiAnalyzer.analyze(text, name, source.getValue(), model, progress);
+        progress.stage("saving", 92, 99);
         if (analysis.skills().isEmpty() && analysis.paragraphs().isEmpty()) {
             throw new ResumeParseFailedException();
         }

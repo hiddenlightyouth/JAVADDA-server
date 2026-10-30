@@ -4,6 +4,7 @@ import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.response.ApiEnum;
 import dev.hidly.javadda.common.response.InvalidParameterException;
 import dev.hidly.javadda.common.text.PiiMasker;
+import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.interview.data.dto.InterviewQuestionResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeFeedbackResponseDto;
 import dev.hidly.javadda.interview.data.dto.QuestionSourceDto;
@@ -53,7 +54,7 @@ public class InterviewAiWriter {
     }
 
     public Optional<List<InterviewQuestionResponseDto>> writeQuestions(AnalysisReport report, Resume resume, List<String> blogPosts,
-                                                                      Optional<AiService.AiModel> model) {
+                                                                      Optional<AiService.AiModel> model, Progress progress) {
         JobPosting posting = report.getPosting();
         QuestionsInput input = new QuestionsInput(
                 new PostingInput(posting.getCompany().getName(), posting.getTitle(), posting.getFamily().getValue(), posting.getSummary(),
@@ -65,7 +66,8 @@ public class InterviewAiWriter {
                         .toList(),
                 blogPosts);
 
-        return aiService.generate(model, "questions", input, AiQuestions.class, 8000).flatMap(reply -> {
+        // 질문 열 개 남짓에 질문마다 의도, 포인트, 꼬리 질문이 붙어요.
+        return aiService.generate(model, "questions", input, AiQuestions.class, 8000, progress, 3600).flatMap(reply -> {
             List<AiQuestion> items = (reply.questions() == null ? List.<AiQuestion>of() : reply.questions()).stream()
                     .filter(item -> item != null && item.question() != null && !item.question().isBlank())
                     .sorted(Comparator.comparingDouble(AiQuestion::probability).reversed())
@@ -94,10 +96,11 @@ public class InterviewAiWriter {
         });
     }
 
-    public Optional<PracticeFeedbackResponseDto> grade(InterviewQuestionResponseDto question, String answer, Optional<AiService.AiModel> model) {
+    public Optional<PracticeFeedbackResponseDto> grade(InterviewQuestionResponseDto question, String answer, Optional<AiService.AiModel> model,
+                                                       Progress progress) {
         AnswerInput input = new AnswerInput(question.getQuestion(), question.getIntent(), question.getAnswerPoints(), question.getFollowUp(),
                 PiiMasker.mask(answer));
-        return aiService.generate(model, "answer", input, AiAnswer.class, 3000).map(reply -> PracticeFeedbackResponseDto.builder()
+        return aiService.generate(model, "answer", input, AiAnswer.class, 3000, progress, 900).map(reply -> PracticeFeedbackResponseDto.builder()
                 .score(Math.clamp(reply.score(), 0, 100))
                 .good(clean(reply.good()))
                 .improve(clean(reply.improve()))
