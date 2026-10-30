@@ -1,0 +1,263 @@
+[
+  {
+    "id": "c-kafka-1",
+    "title": "아파치 카프카 애플리케이션 프로그래밍",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 8,
+    "url": "https://www.inflearn.com",
+    "skill": "Kafka"
+  },
+  {
+    "id": "c-kafka-2",
+    "title": "Spring Boot와 Kafka로 만드는 이벤트 기반 서비스",
+    "provider": "인프런",
+    "level": "중급",
+    "hours": 12,
+    "url": "https://www.inflearn.com",
+    "skill": "Kafka"
+  },
+  {
+    "id": "c-redis-1",
+    "title": "Redis 기본과 실전 캐싱 전략",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 6,
+    "url": "https://www.inflearn.com",
+    "skill": "Redis"
+  },
+  {
+    "id": "c-k8s-1",
+    "title": "쿠버네티스 입문, 컨테이너 오케스트레이션의 시작",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 10,
+    "url": "https://www.inflearn.com",
+    "skill": "Kubernetes"
+  },
+  {
+    "id": "c-docker-1",
+    "title": "Docker로 개발 환경부터 배포까지",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 5,
+    "url": "https://www.inflearn.com",
+    "skill": "Docker"
+  },
+  {
+    "id": "c-test-1",
+    "title": "실용적인 테스트 가이드, JUnit과 Mockito",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 7,
+    "url": "https://www.inflearn.com",
+    "skill": "테스트 코드"
+  },
+  {
+    "id": "c-test-2",
+    "title": "React Testing Library로 프론트엔드 테스트 시작하기",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 5,
+    "url": "https://www.inflearn.com",
+    "skill": "테스트 코드"
+  },
+  {
+    "id": "c-msa-1",
+    "title": "Spring Cloud로 개발하는 마이크로서비스",
+    "provider": "인프런",
+    "level": "중급",
+    "hours": 14,
+    "url": "https://www.inflearn.com",
+    "skill": "MSA"
+  },
+  {
+    "id": "c-jpa-1",
+    "title": "자바 ORM 표준 JPA 프로그래밍 기본편",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 16,
+    "url": "https://www.inflearn.com",
+    "skill": "JPA"
+  },
+  {
+    "id": "c-kotlin-1",
+    "title": "자바 개발자를 위한 코틀린 입문",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 6,
+    "url": "https://www.inflearn.com",
+    "skill": "Kotlin"
+  },
+  {
+    "id": "c-next-1",
+    "title": "Next.js로 서버 사이드 렌더링 시작하기",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 9,
+    "url": "https://www.inflearn.com",
+    "skill": "Next.js"
+  },
+  {
+    "id": "c-gql-1",
+    "title": "GraphQL 기본과 Apollo 실전",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 6,
+    "url": "https://www.inflearn.com",
+    "skill": "GraphQL"
+  },
+  {
+    "id": "c-algo-1",
+    "title": "코딩 테스트 대비 자료구조와 알고리즘",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 20,
+    "url": "https://www.inflearn.com",
+    "skill": "자료구조와 알고리즘"
+  },
+  {
+    "id": "c-net-1",
+    "title": "개발자를 위한 컴퓨터 네트워크 핵심",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 8,
+    "url": "https://www.inflearn.com",
+    "skill": "네트워크"
+  },
+  {
+    "id": "c-os-1",
+    "title": "운영체제 핵심 개념 정리",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 9,
+    "url": "https://www.inflearn.com",
+    "skill": "운영체제"
+  },
+  {
+    "id": "c-design-1",
+    "title": "대규모 시스템 설계 입문",
+    "provider": "인프런",
+    "level": "중급",
+    "hours": 11,
+    "url": "https://www.inflearn.com",
+    "skill": "시스템 설계"
+  },
+  {
+    "id": "c-aws-1",
+    "title": "AWS 기본 서비스로 서버 배포하기",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 7,
+    "url": "https://www.inflearn.com",
+    "skill": "AWS"
+  },
+  {
+    "id": "c-ts-1",
+    "title": "타입스크립트 올인원",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 10,
+    "url": "https://www.inflearn.com",
+    "skill": "TypeScript"
+  },
+  {
+    "id": "c-tw-1",
+    "title": "Tailwind CSS로 빠르게 화면 만들기",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 4,
+    "url": "https://www.inflearn.com",
+    "skill": "Tailwind"
+  },
+  {
+    "id": "c-go-1",
+    "title": "Go 언어 입문과 웹 서버 만들기",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 8,
+    "url": "https://www.inflearn.com",
+    "skill": "Go"
+  },
+  {
+    "id": "c-grpc-1",
+    "title": "gRPC로 서비스 간 통신 설계하기",
+    "provider": "인프런",
+    "level": "중급",
+    "hours": 5,
+    "url": "https://www.inflearn.com",
+    "skill": "gRPC"
+  },
+  {
+    "id": "c-es-1",
+    "title": "Elasticsearch 검색 엔진 기본",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 8,
+    "url": "https://www.inflearn.com",
+    "skill": "Elasticsearch"
+  },
+  {
+    "id": "c-mongo-1",
+    "title": "MongoDB 기본과 모델링",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 6,
+    "url": "https://www.inflearn.com",
+    "skill": "MongoDB"
+  },
+  {
+    "id": "c-tf-1",
+    "title": "Terraform으로 인프라를 코드로 관리하기",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 7,
+    "url": "https://www.inflearn.com",
+    "skill": "Terraform"
+  },
+  {
+    "id": "c-vite-1",
+    "title": "Vite로 프론트엔드 빌드 환경 다지기",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 3,
+    "url": "https://www.inflearn.com",
+    "skill": "Vite"
+  },
+  {
+    "id": "c-figma-1",
+    "title": "개발자를 위한 Figma 읽는 법",
+    "provider": "인프런",
+    "level": "입문",
+    "hours": 3,
+    "url": "https://www.inflearn.com",
+    "skill": "Figma"
+  },
+  {
+    "id": "c-rn-1",
+    "title": "React Native로 앱 만들기",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 12,
+    "url": "https://www.inflearn.com",
+    "skill": "React Native"
+  },
+  {
+    "id": "c-wp-1",
+    "title": "Webpack 설정 완전 정복",
+    "provider": "인프런",
+    "level": "초급",
+    "hours": 5,
+    "url": "https://www.inflearn.com",
+    "skill": "Webpack"
+  },
+  {
+    "id": "c-batch-1",
+    "title": "Spring Batch로 대용량 처리하기",
+    "provider": "인프런",
+    "level": "중급",
+    "hours": 8,
+    "url": "https://www.inflearn.com",
+    "skill": "Spring Batch"
+  }
+]

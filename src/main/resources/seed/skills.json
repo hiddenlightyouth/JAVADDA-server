@@ -1,0 +1,474 @@
+[
+  {
+    "name": "Java",
+    "axis": "언어",
+    "share": 0.82,
+    "change": -3,
+    "aliases": [
+      "java",
+      "자바"
+    ]
+  },
+  {
+    "name": "Kotlin",
+    "axis": "언어",
+    "share": 0.54,
+    "change": 9,
+    "aliases": [
+      "kotlin",
+      "코틀린"
+    ]
+  },
+  {
+    "name": "TypeScript",
+    "axis": "언어",
+    "share": 0.91,
+    "change": 4,
+    "aliases": [
+      "ts",
+      "typescript"
+    ]
+  },
+  {
+    "name": "JavaScript",
+    "axis": "언어",
+    "share": 0.7,
+    "change": -6,
+    "aliases": [
+      "js",
+      "javascript"
+    ]
+  },
+  {
+    "name": "Python",
+    "axis": "언어",
+    "share": 0.44,
+    "change": 3,
+    "aliases": [
+      "python",
+      "파이썬"
+    ]
+  },
+  {
+    "name": "Go",
+    "axis": "언어",
+    "share": 0.21,
+    "change": 6,
+    "aliases": [
+      "go",
+      "golang"
+    ]
+  },
+  {
+    "name": "Swift",
+    "axis": "언어",
+    "share": 0.15,
+    "change": 0,
+    "aliases": [
+      "swift"
+    ]
+  },
+  {
+    "name": "SQL",
+    "axis": "언어",
+    "share": 0.6,
+    "change": 1,
+    "aliases": [
+      "sql"
+    ]
+  },
+  {
+    "name": "Spring Boot",
+    "axis": "프레임워크",
+    "share": 0.88,
+    "change": 2,
+    "aliases": [
+      "springboot",
+      "spring",
+      "스프링",
+      "스프링부트",
+      "spring boot"
+    ]
+  },
+  {
+    "name": "Spring Batch",
+    "axis": "프레임워크",
+    "share": 0.19,
+    "change": 2,
+    "aliases": [
+      "spring batch"
+    ]
+  },
+  {
+    "name": "JPA",
+    "axis": "프레임워크",
+    "share": 0.61,
+    "change": 1,
+    "aliases": [
+      "jpa",
+      "hibernate"
+    ]
+  },
+  {
+    "name": "React",
+    "axis": "프레임워크",
+    "share": 0.89,
+    "change": 1,
+    "aliases": [
+      "react",
+      "리액트",
+      "react.js",
+      "reactjs"
+    ]
+  },
+  {
+    "name": "Next.js",
+    "axis": "프레임워크",
+    "share": 0.62,
+    "change": 14,
+    "aliases": [
+      "nextjs",
+      "next.js",
+      "next"
+    ]
+  },
+  {
+    "name": "Vue",
+    "axis": "프레임워크",
+    "share": 0.18,
+    "change": -5,
+    "aliases": [
+      "vue",
+      "vue.js"
+    ]
+  },
+  {
+    "name": "React Native",
+    "axis": "프레임워크",
+    "share": 0.2,
+    "change": 2,
+    "aliases": [
+      "react native"
+    ]
+  },
+  {
+    "name": "Node.js",
+    "axis": "프레임워크",
+    "share": 0.28,
+    "change": -2,
+    "aliases": [
+      "node",
+      "nodejs",
+      "node.js"
+    ]
+  },
+  {
+    "name": "FastAPI",
+    "axis": "프레임워크",
+    "share": null,
+    "change": null,
+    "aliases": [
+      "fastapi"
+    ]
+  },
+  {
+    "name": "Django",
+    "axis": "프레임워크",
+    "share": null,
+    "change": null,
+    "aliases": [
+      "django"
+    ]
+  },
+  {
+    "name": "MySQL",
+    "axis": "데이터베이스",
+    "share": 0.74,
+    "change": -1,
+    "aliases": [
+      "mysql"
+    ]
+  },
+  {
+    "name": "PostgreSQL",
+    "axis": "데이터베이스",
+    "share": 0.33,
+    "change": 6,
+    "aliases": [
+      "postgres",
+      "postgresql"
+    ]
+  },
+  {
+    "name": "Redis",
+    "axis": "데이터베이스",
+    "share": 0.57,
+    "change": 4,
+    "aliases": [
+      "redis"
+    ]
+  },
+  {
+    "name": "MongoDB",
+    "axis": "데이터베이스",
+    "share": 0.22,
+    "change": -2,
+    "aliases": [
+      "mongodb",
+      "mongo"
+    ]
+  },
+  {
+    "name": "Elasticsearch",
+    "axis": "데이터베이스",
+    "share": 0.17,
+    "change": 1,
+    "aliases": [
+      "elasticsearch"
+    ]
+  },
+  {
+    "name": "Kafka",
+    "axis": "인프라",
+    "share": 0.49,
+    "change": 12,
+    "aliases": [
+      "kafka",
+      "카프카"
+    ]
+  },
+  {
+    "name": "Docker",
+    "axis": "인프라",
+    "share": 0.63,
+    "change": 3,
+    "aliases": [
+      "docker",
+      "도커"
+    ]
+  },
+  {
+    "name": "Kubernetes",
+    "axis": "인프라",
+    "share": 0.46,
+    "change": 10,
+    "aliases": [
+      "k8s",
+      "kubernetes",
+      "쿠버네티스"
+    ]
+  },
+  {
+    "name": "AWS",
+    "axis": "인프라",
+    "share": 0.58,
+    "change": 2,
+    "aliases": [
+      "aws"
+    ]
+  },
+  {
+    "name": "GCP",
+    "axis": "인프라",
+    "share": 0.12,
+    "change": 1,
+    "aliases": [
+      "gcp"
+    ]
+  },
+  {
+    "name": "Terraform",
+    "axis": "인프라",
+    "share": 0.19,
+    "change": 5,
+    "aliases": [
+      "terraform"
+    ]
+  },
+  {
+    "name": "GitHub Actions",
+    "axis": "인프라",
+    "share": null,
+    "change": null,
+    "aliases": [
+      "github actions"
+    ]
+  },
+  {
+    "name": "Jenkins",
+    "axis": "인프라",
+    "share": null,
+    "change": null,
+    "aliases": [
+      "jenkins"
+    ]
+  },
+  {
+    "name": "Git",
+    "axis": "협업",
+    "share": 0.77,
+    "change": 0,
+    "aliases": [
+      "git",
+      "github"
+    ]
+  },
+  {
+    "name": "Jira",
+    "axis": "협업",
+    "share": null,
+    "change": null,
+    "aliases": [
+      "jira"
+    ]
+  },
+  {
+    "name": "Figma",
+    "axis": "협업",
+    "share": 0.35,
+    "change": 3,
+    "aliases": [
+      "figma"
+    ]
+  },
+  {
+    "name": "Slack 봇",
+    "axis": "협업",
+    "share": null,
+    "change": null,
+    "aliases": []
+  },
+  {
+    "name": "테스트 코드",
+    "axis": "CS 기초",
+    "share": 0.66,
+    "change": 8,
+    "aliases": [
+      "test",
+      "junit",
+      "jest",
+      "테스트"
+    ]
+  },
+  {
+    "name": "자료구조와 알고리즘",
+    "axis": "CS 기초",
+    "share": 0.52,
+    "change": 0,
+    "aliases": [
+      "알고리즘",
+      "자료구조"
+    ]
+  },
+  {
+    "name": "네트워크",
+    "axis": "CS 기초",
+    "share": 0.41,
+    "change": 0,
+    "aliases": []
+  },
+  {
+    "name": "운영체제",
+    "axis": "CS 기초",
+    "share": 0.3,
+    "change": -1,
+    "aliases": [
+      "os"
+    ]
+  },
+  {
+    "name": "시스템 설계",
+    "axis": "CS 기초",
+    "share": 0.27,
+    "change": 7,
+    "aliases": []
+  },
+  {
+    "name": "MSA",
+    "axis": "CS 기초",
+    "share": 0.38,
+    "change": 5,
+    "aliases": [
+      "msa",
+      "마이크로서비스"
+    ]
+  },
+  {
+    "name": "gRPC",
+    "axis": "인프라",
+    "share": 0.14,
+    "change": 4,
+    "aliases": [
+      "grpc"
+    ]
+  },
+  {
+    "name": "GraphQL",
+    "axis": "프레임워크",
+    "share": 0.24,
+    "change": 2,
+    "aliases": [
+      "graphql"
+    ]
+  },
+  {
+    "name": "Tailwind",
+    "axis": "프레임워크",
+    "share": 0.29,
+    "change": 11,
+    "aliases": [
+      "tailwind",
+      "tailwindcss"
+    ]
+  },
+  {
+    "name": "Webpack",
+    "axis": "인프라",
+    "share": 0.26,
+    "change": -9,
+    "aliases": []
+  },
+  {
+    "name": "Vite",
+    "axis": "인프라",
+    "share": 0.31,
+    "change": 13,
+    "aliases": [
+      "vite"
+    ]
+  },
+  {
+    "name": "Spring Security",
+    "axis": "프레임워크",
+    "share": 0.3,
+    "change": 1,
+    "aliases": [
+      "spring security"
+    ]
+  },
+  {
+    "name": "Spring AI",
+    "axis": "프레임워크",
+    "share": null,
+    "change": null,
+    "aliases": [
+      "spring ai"
+    ]
+  },
+  {
+    "name": "LLM",
+    "axis": "CS 기초",
+    "share": 0.16,
+    "change": 15,
+    "aliases": [
+      "llm"
+    ]
+  },
+  {
+    "name": "pgvector",
+    "axis": "데이터베이스",
+    "share": 0.05,
+    "change": 5,
+    "aliases": []
+  }
+]

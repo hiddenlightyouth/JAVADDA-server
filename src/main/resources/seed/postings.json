@@ -1,0 +1,569 @@
+[
+  {
+    "id": "toss-be-1",
+    "companyId": "toss",
+    "title": "Server Developer (신입)",
+    "family": "backend",
+    "career": "entry",
+    "location": "서울 강남",
+    "required": [
+      "Java",
+      "Kotlin",
+      "Spring Boot",
+      "JPA",
+      "MySQL",
+      "테스트 코드"
+    ],
+    "preferred": [
+      "Kafka",
+      "Redis",
+      "Kubernetes",
+      "MSA"
+    ],
+    "summary": "토스의 금융 서비스 서버를 만들어요. 대규모 트래픽을 안정적으로 다루는 경험을 쌓을 수 있어요.",
+    "source": "company",
+    "url": "https://toss.im/career",
+    "postedDaysAgo": 2,
+    "deadlineDaysLater": 19
+  },
+  {
+    "id": "toss-fe-1",
+    "companyId": "toss",
+    "title": "Frontend Developer (신입)",
+    "family": "frontend",
+    "career": "entry",
+    "location": "서울 강남",
+    "required": [
+      "TypeScript",
+      "React",
+      "Next.js",
+      "Git"
+    ],
+    "preferred": [
+      "테스트 코드",
+      "Vite",
+      "GraphQL",
+      "Figma"
+    ],
+    "summary": "수천만 명이 쓰는 금융 화면을 만들어요. 디자인 시스템과 성능 최적화에 깊이 참여해요.",
+    "source": "company",
+    "url": "https://toss.im/career",
+    "postedDaysAgo": 5,
+    "deadlineDaysLater": 12
+  },
+  {
+    "id": "kakao-be-1",
+    "companyId": "kakao",
+    "title": "카카오톡 서버 개발자 (신입 공채)",
+    "family": "backend",
+    "career": "entry",
+    "location": "경기 판교",
+    "required": [
+      "Java",
+      "Spring Boot",
+      "MySQL",
+      "자료구조와 알고리즘",
+      "네트워크"
+    ],
+    "preferred": [
+      "Kafka",
+      "Redis",
+      "Docker",
+      "Kubernetes",
+      "MongoDB"
+    ],
+    "summary": "카카오톡의 메시지 서버를 함께 만들어요. 초당 수십만 건의 메시지를 처리하는 구조를 배워요.",
+    "source": "company",
+    "url": "https://careers.kakao.com",
+    "postedDaysAgo": 7,
+    "deadlineDaysLater": 8
+  },
+  {
+    "id": "kakao-fe-1",
+    "companyId": "kakao",
+    "title": "FE 개발자 (신입 공채)",
+    "family": "frontend",
+    "career": "entry",
+    "location": "경기 판교",
+    "required": [
+      "JavaScript",
+      "TypeScript",
+      "React",
+      "Git",
+      "자료구조와 알고리즘"
+    ],
+    "preferred": [
+      "Next.js",
+      "Vue",
+      "테스트 코드",
+      "Webpack"
+    ],
+    "summary": "카카오 서비스의 웹 화면을 만들어요. 대규모 사용자 환경에서의 접근성과 성능을 다뤄요.",
+    "source": "company",
+    "url": "https://careers.kakao.com",
+    "postedDaysAgo": 7,
+    "deadlineDaysLater": 8
+  },
+  {
+    "id": "naver-be-1",
+    "companyId": "naver",
+    "title": "백엔드 개발 (신입, 검색 플랫폼)",
+    "family": "backend",
+    "career": "entry",
+    "location": "경기 분당",
+    "required": [
+      "Java",
+      "Spring Boot",
+      "자료구조와 알고리즘",
+      "운영체제",
+      "네트워크"
+    ],
+    "preferred": [
+      "Elasticsearch",
+      "Kafka",
+      "Kubernetes",
+      "Go"
+    ],
+    "summary": "네이버 검색의 색인과 서빙 플랫폼을 만들어요. 분산 시스템을 깊이 다뤄요.",
+    "source": "company",
+    "url": "https://recruit.navercorp.com",
+    "postedDaysAgo": 10,
+    "deadlineDaysLater": 21
+  },
+  {
+    "id": "woowa-be-1",
+    "companyId": "woowa",
+    "title": "배민 주문 플랫폼 서버 개발자 (주니어)",
+    "family": "backend",
+    "career": "junior",
+    "location": "서울 송파",
+    "required": [
+      "Java",
+      "Kotlin",
+      "Spring Boot",
+      "JPA",
+      "MySQL",
+      "Kafka",
+      "테스트 코드"
+    ],
+    "preferred": [
+      "MSA",
+      "Redis",
+      "Kubernetes",
+      "Spring Batch"
+    ],
+    "summary": "주문부터 결제까지 이어지는 핵심 도메인을 담당해요. 이벤트 기반 아키텍처를 실무에서 다뤄요.",
+    "source": "company",
+    "url": "https://career.woowahan.com",
+    "postedDaysAgo": 3,
+    "deadlineDaysLater": 27
+  },
+  {
+    "id": "woowa-fe-1",
+    "companyId": "woowa",
+    "title": "배민 웹 프론트엔드 개발자 (신입)",
+    "family": "frontend",
+    "career": "entry",
+    "location": "서울 송파",
+    "required": [
+      "TypeScript",
+      "React",
+      "Git",
+      "테스트 코드"
+    ],
+    "preferred": [
+      "Next.js",
+      "Tailwind",
+      "Vite",
+      "Figma"
+    ],
+    "summary": "사장님과 라이더가 쓰는 웹 도구를 만들어요. 작은 팀에서 기획부터 배포까지 함께해요.",
+    "source": "company",
+    "url": "https://career.woowahan.com",
+    "postedDaysAgo": 12,
+    "deadlineDaysLater": 4
+  },
+  {
+    "id": "coupang-be-1",
+    "companyId": "coupang",
+    "title": "Software Engineer, Backend (Entry)",
+    "family": "backend",
+    "career": "entry",
+    "location": "서울 송파",
+    "required": [
+      "Java",
+      "Spring Boot",
+      "MySQL",
+      "AWS",
+      "자료구조와 알고리즘"
+    ],
+    "preferred": [
+      "Kafka",
+      "Kubernetes",
+      "Redis",
+      "시스템 설계"
+    ],
+    "summary": "쿠팡의 물류와 커머스 시스템을 만들어요. 클라우드 위에서 대규모 트래픽을 다뤄요.",
+    "source": "company",
+    "url": "https://www.coupang.jobs",
+    "postedDaysAgo": 4,
+    "deadlineDaysLater": null
+  },
+  {
+    "id": "line-be-1",
+    "companyId": "line",
+    "title": "Server-side Engineer (신입)",
+    "family": "backend",
+    "career": "entry",
+    "location": "경기 판교",
+    "required": [
+      "Java",
+      "Kotlin",
+      "Spring Boot",
+      "MySQL",
+      "Redis"
+    ],
+    "preferred": [
+      "Kafka",
+      "Kubernetes",
+      "gRPC",
+      "MongoDB"
+    ],
+    "summary": "글로벌 메신저의 서버를 만들어요. 여러 나라 팀과 함께 일해요.",
+    "source": "company",
+    "url": "https://careers.linecorp.com",
+    "postedDaysAgo": 15,
+    "deadlineDaysLater": 14
+  },
+  {
+    "id": "daangn-fe-1",
+    "companyId": "daangn",
+    "title": "Frontend Engineer (주니어)",
+    "family": "frontend",
+    "career": "junior",
+    "location": "서울 서초",
+    "required": [
+      "TypeScript",
+      "React",
+      "React Native",
+      "Git"
+    ],
+    "preferred": [
+      "GraphQL",
+      "테스트 코드",
+      "Vite",
+      "Figma"
+    ],
+    "summary": "당근 웹과 앱의 화면을 만들어요. 웹뷰와 네이티브를 함께 다뤄요.",
+    "source": "company",
+    "url": "https://about.daangn.com/jobs",
+    "postedDaysAgo": 1,
+    "deadlineDaysLater": 29
+  },
+  {
+    "id": "daangn-be-1",
+    "companyId": "daangn",
+    "title": "Software Engineer, Backend (주니어)",
+    "family": "backend",
+    "career": "junior",
+    "location": "서울 서초",
+    "required": [
+      "Go",
+      "Kotlin",
+      "PostgreSQL",
+      "Kafka",
+      "Kubernetes"
+    ],
+    "preferred": [
+      "gRPC",
+      "Redis",
+      "Terraform",
+      "MSA"
+    ],
+    "summary": "당근의 채팅과 거래 서버를 만들어요. Go와 Kotlin을 함께 써요.",
+    "source": "company",
+    "url": "https://about.daangn.com/jobs",
+    "postedDaysAgo": 6,
+    "deadlineDaysLater": null
+  },
+  {
+    "id": "musinsa-be-1",
+    "companyId": "musinsa",
+    "title": "백엔드 개발자 (신입)",
+    "family": "backend",
+    "career": "entry",
+    "location": "서울 성동",
+    "required": [
+      "Java",
+      "Spring Boot",
+      "JPA",
+      "MySQL",
+      "Git"
+    ],
+    "preferred": [
+      "Redis",
+      "Kafka",
+      "Docker",
+      "테스트 코드"
+    ],
+    "summary": "무신사 스토어의 상품과 주문 서버를 만들어요.",
+    "source": "worknet",
+    "url": "https://www.work.go.kr",
+    "postedDaysAgo": 9,
+    "deadlineDaysLater": 10
+  },
+  {
+    "id": "musinsa-fe-1",
+    "companyId": "musinsa",
+    "title": "프론트엔드 개발자 (신입)",
+    "family": "frontend",
+    "career": "entry",
+    "location": "서울 성동",
+    "required": [
+      "JavaScript",
+      "TypeScript",
+      "React",
+      "Next.js"
+    ],
+    "preferred": [
+      "Tailwind",
+      "GraphQL",
+      "테스트 코드",
+      "Webpack"
+    ],
+    "summary": "무신사 스토어의 웹 화면을 만들어요. 커머스 화면의 성능을 다뤄요.",
+    "source": "worknet",
+    "url": "https://www.work.go.kr",
+    "postedDaysAgo": 9,
+    "deadlineDaysLater": 10
+  },
+  {
+    "id": "dunamu-be-1",
+    "companyId": "dunamu",
+    "title": "업비트 거래소 백엔드 개발자 (신입)",
+    "family": "backend",
+    "career": "entry",
+    "location": "서울 강남",
+    "required": [
+      "Java",
+      "Kotlin",
+      "Spring Boot",
+      "MySQL",
+      "Redis",
+      "자료구조와 알고리즘"
+    ],
+    "preferred": [
+      "Kafka",
+      "Kubernetes",
+      "시스템 설계",
+      "테스트 코드"
+    ],
+    "summary": "거래 체결과 자산 서비스를 만들어요. 정합성과 지연 시간이 중요한 시스템이에요.",
+    "source": "company",
+    "url": "https://www.dunamu.com/careers",
+    "postedDaysAgo": 11,
+    "deadlineDaysLater": 17
+  },
+  {
+    "id": "zigbang-be-1",
+    "companyId": "zigbang",
+    "title": "백엔드 엔지니어 (신입)",
+    "family": "backend",
+    "career": "entry",
+    "location": "서울 서초",
+    "required": [
+      "Node.js",
+      "TypeScript",
+      "PostgreSQL",
+      "AWS"
+    ],
+    "preferred": [
+      "Redis",
+      "Docker",
+      "GraphQL",
+      "테스트 코드"
+    ],
+    "summary": "직방의 매물과 중개 서비스 서버를 만들어요. TypeScript로 서버를 작성해요.",
+    "source": "worknet",
+    "url": "https://www.work.go.kr",
+    "postedDaysAgo": 14,
+    "deadlineDaysLater": 2
+  },
+  {
+    "id": "wanted-fe-1",
+    "companyId": "wanted",
+    "title": "프론트엔드 개발자 (경력 무관)",
+    "family": "frontend",
+    "career": "any",
+    "location": "서울 송파",
+    "required": [
+      "TypeScript",
+      "React",
+      "Next.js",
+      "Git"
+    ],
+    "preferred": [
+      "Tailwind",
+      "테스트 코드",
+      "Figma",
+      "Vite"
+    ],
+    "summary": "원티드의 채용 서비스 화면을 만들어요. 기획과 디자인 팀과 가까이 일해요.",
+    "source": "company",
+    "url": "https://www.wanted.co.kr",
+    "postedDaysAgo": 8,
+    "deadlineDaysLater": null
+  },
+  {
+    "id": "wanted-data-1",
+    "companyId": "wanted",
+    "title": "데이터 엔지니어 (신입)",
+    "family": "data",
+    "career": "entry",
+    "location": "서울 송파",
+    "required": [
+      "Python",
+      "SQL",
+      "AWS",
+      "Docker"
+    ],
+    "preferred": [
+      "Kafka",
+      "Elasticsearch",
+      "LLM",
+      "pgvector"
+    ],
+    "summary": "채용 데이터 파이프라인과 추천 모델의 서빙을 만들어요.",
+    "source": "company",
+    "url": "https://www.wanted.co.kr",
+    "postedDaysAgo": 13,
+    "deadlineDaysLater": 6
+  },
+  {
+    "id": "bucketplace-be-1",
+    "companyId": "bucketplace",
+    "title": "백엔드 개발자 (신입)",
+    "family": "backend",
+    "career": "entry",
+    "location": "서울 서초",
+    "required": [
+      "Kotlin",
+      "Spring Boot",
+      "JPA",
+      "MySQL",
+      "Git"
+    ],
+    "preferred": [
+      "Kafka",
+      "Redis",
+      "Kubernetes",
+      "MSA",
+      "테스트 코드"
+    ],
+    "summary": "오늘의집 커머스와 콘텐츠 서버를 만들어요. Kotlin과 Spring으로 작성해요.",
+    "source": "company",
+    "url": "https://www.bucketplace.com/careers",
+    "postedDaysAgo": 2,
+    "deadlineDaysLater": 25
+  },
+  {
+    "id": "bucketplace-fe-1",
+    "companyId": "bucketplace",
+    "title": "웹 프론트엔드 개발자 (신입)",
+    "family": "frontend",
+    "career": "entry",
+    "location": "서울 서초",
+    "required": [
+      "TypeScript",
+      "React",
+      "Next.js",
+      "Git"
+    ],
+    "preferred": [
+      "Tailwind",
+      "GraphQL",
+      "테스트 코드",
+      "Figma"
+    ],
+    "summary": "오늘의집 웹의 커머스 화면과 커뮤니티 화면을 만들어요.",
+    "source": "company",
+    "url": "https://www.bucketplace.com/careers",
+    "postedDaysAgo": 2,
+    "deadlineDaysLater": 25
+  },
+  {
+    "id": "naver-devops-1",
+    "companyId": "naver",
+    "title": "Cloud Platform Engineer (신입)",
+    "family": "devops",
+    "career": "entry",
+    "location": "경기 분당",
+    "required": [
+      "Kubernetes",
+      "Docker",
+      "Python",
+      "네트워크",
+      "운영체제"
+    ],
+    "preferred": [
+      "Go",
+      "Terraform",
+      "GCP",
+      "AWS"
+    ],
+    "summary": "네이버 클라우드의 컨테이너 플랫폼을 운영하고 만들어요.",
+    "source": "company",
+    "url": "https://recruit.navercorp.com",
+    "postedDaysAgo": 16,
+    "deadlineDaysLater": 15
+  },
+  {
+    "id": "kakao-mobile-1",
+    "companyId": "kakao",
+    "title": "iOS 개발자 (신입 공채)",
+    "family": "mobile",
+    "career": "entry",
+    "location": "경기 판교",
+    "required": [
+      "Swift",
+      "Git",
+      "자료구조와 알고리즘",
+      "네트워크"
+    ],
+    "preferred": [
+      "테스트 코드",
+      "GraphQL",
+      "Figma"
+    ],
+    "summary": "카카오톡 iOS 앱을 만들어요.",
+    "source": "company",
+    "url": "https://careers.kakao.com",
+    "postedDaysAgo": 7,
+    "deadlineDaysLater": 8
+  },
+  {
+    "id": "coupang-fe-1",
+    "companyId": "coupang",
+    "title": "Frontend Engineer (Entry)",
+    "family": "frontend",
+    "career": "entry",
+    "location": "서울 송파",
+    "required": [
+      "TypeScript",
+      "React",
+      "Next.js",
+      "테스트 코드"
+    ],
+    "preferred": [
+      "GraphQL",
+      "Webpack",
+      "Figma",
+      "Tailwind"
+    ],
+    "summary": "쿠팡 앱과 웹의 상품 화면을 만들어요. 서버 사이드 렌더링과 성능 지표를 다뤄요.",
+    "source": "company",
+    "url": "https://www.coupang.jobs",
+    "postedDaysAgo": 18,
+    "deadlineDaysLater": null
+  }
+]
