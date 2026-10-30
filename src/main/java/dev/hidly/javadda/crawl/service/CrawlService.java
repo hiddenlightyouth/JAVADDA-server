@@ -1,0 +1,112 @@
+package dev.hidly.javadda.crawl.service;
+
+import dev.hidly.javadda.ai.service.AiService;
+import dev.hidly.javadda.common.response.GlobalResponse;
+import dev.hidly.javadda.company.data.entity.Company;
+import dev.hidly.javadda.company.service.CompanyService;
+import dev.hidly.javadda.crawl.data.dto.CrawlSourceResponseDto;
+import dev.hidly.javadda.crawl.data.entity.CrawlSource;
+import dev.hidly.javadda.crawl.data.exception.CrawlRunningException;
+import dev.hidly.javadda.crawl.data.repository.CrawlSourceRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * 공고와 기술 블로그를 모으는 일을 묶어요. 정해진 시각(crawl.cron)에 돌고, 관리자가 바로 돌릴 수도 있어요.
+ * 한 번에 하나만 돌고, 한 곳이 실패해도 다른 곳은 계속 모아요. AI는 서버의 기본 모델을 써요.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CrawlService {
+    public enum Target { ALL, POSTINGS, BLOGS }
+
+    private final CrawlSourceRepository crawlSourceRepository;
+    private final CompanyService companyService;
+    private final PostingCrawler postingCrawler;
+    private final BlogCrawler blogCrawler;
+    private final AiService aiService;
+    private final CrawlProperties properties;
+    private final ThreadPoolTaskExecutor taskExecutor;
+    private final AtomicBoolean running = new AtomicBoolean(false);
+
+    @Scheduled(cron = "${crawl.cron:0 0 4 * * *}", zone = "Asia/Seoul")
+    public void scheduled() {
+        if (properties.enabled()) {
+            runIfIdle(Target.ALL);
+        }
+    }
+
+    /** 관리자가 바로 돌려요. 이미 돌고 있으면 409예요. 돌기 시작하면 바로 돌아가요. */
+    public GlobalResponse<Void> start(Target target) {
+        if (running.get()) {
+            throw new CrawlRunningException();
+        }
+        runAsync(target);
+        return GlobalResponse.ok();
+    }
+
+    /** 요청 스레드를 붙잡지 않게 뒤에서 돌려요. */
+    public void runAsync(Target target) {
+        taskExecutor.execute(() -> runIfIdle(target));
+    }
+
+    public void runIfIdle(Target target) {
+        if (!running.compareAndSet(false, true)) {
+            log.info("[run] 이미 모으는 중이라 건너뛰어요");
+            return;
+        }
+        try {
+            Optional<AiService.AiModel> model = aiService.resolve(null);
+            log.info("[run] 모으기 시작: {} ({})", target, model.map(AiService.AiModel::id).orElse("rules"));
+            for (CrawlSource source : crawlSourceRepository.findAllByEnabledTrueOrderByIdAsc()) {
+                boolean blog = source.getKind().isBlog();
+                if ((target == Target.POSTINGS && blog) || (target == Target.BLOGS && !blog)) {
+                    continue;
+                }
+                runSource(source, model);
+            }
+            log.info("[run] 모으기 끝: {}", target);
+        } finally {
+            running.set(false);
+        }
+    }
+
+    private void runSource(CrawlSource source, Optional<AiService.AiModel> model) {
+        Optional<Company> company = companyService.findCompany(source.getCompanyId());
+        if (company.isEmpty()) {
+            log.warn("[runSource] 없는 기업의 출처예요: {}", source.getCompanyId());
+            return;
+        }
+        int added = 0;
+        String error = null;
+        try {
+            added = source.getKind().isBlog()
+                    ? blogCrawler.crawl(source, company.get(), model)
+                    : postingCrawler.crawl(source, company.get(), model);
+        } catch (RuntimeException e) {
+            error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            log.warn("[runSource] 모으기 실패: {} {} {}", source.getCompanyId(), source.getKind(), error);
+        }
+        source.setLastRunAt(LocalDateTime.now());
+        source.setLastAdded(added);
+        source.setLastError(error == null ? null : error.substring(0, Math.min(500, error.length())));
+        crawlSourceRepository.save(source);
+    }
+
+    public GlobalResponse<List<CrawlSourceResponseDto>> getSources() {
+        return GlobalResponse.ok(crawlSourceRepository.findAll().stream().map(CrawlSourceResponseDto::from).toList());
+    }
+
+    public boolean isRunning() {
+        return running.get();
+    }
+}
