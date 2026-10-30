@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -63,7 +64,23 @@ public class SecurityConfiguration {
                                 "/swagger-resources/**",
                                 "/webjars/**"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/config",
+                                "/api/v1/companies",
+                                "/api/v1/postings",
+                                "/api/v1/postings/*",
+                                "/api/v1/skills",
+                                "/api/v1/blogs"
+                        ).permitAll()
                         .requestMatchers("/api/v1/product/**").hasRole("USER")
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers(
+                                "/api/v1/users/**",
+                                "/api/v1/resumes/**",
+                                "/api/v1/reports/**",
+                                "/api/v1/plans/**",
+                                "/api/v1/notes/**"
+                        ).hasAnyRole("USER", "ADMIN")
                         .anyRequest().authenticated()
         );
 

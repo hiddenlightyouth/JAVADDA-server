@@ -6,14 +6,28 @@ import lombok.Getter;
 public enum ErrorCode {
     INVALID_REQUEST("C001", "잘못된 요청입니다.", 400),
     INVALID_PARAMETER("C002", "유효하지 않은 파라미터입니다.", 400),
+    RESUME_FILE_INVALID("C4001", "PDF 파일만 올릴 수 있습니다.", 400),
+    RESUME_LINK_INVALID("C4002", "GitHub나 노션 링크만 올릴 수 있습니다.", 400),
+    RESUME_SKILLS_EMPTY("C4003", "이력서에서 읽은 역량이 없습니다.", 400),
+    AI_MODEL_INVALID("C4004", "지원하지 않는 AI 모델입니다.", 400),
     VERIFICATION_INVALID("C4011", "인증 정보가 유효하지 않습니다.", 401),
     PASSWORD_INVALID("C4012", "비밀번호가 일치하지 않습니다.", 401),
     TOKEN_INVALID("C4013", "유효하지 않은 토큰입니다.", 401),
     ACCESS_DENIED("C403", "승인되지 않은 사용자입니다.", 403),
     USER_DATA_NOT_FOUND("C4041", "사용자를 찾을 수 없습니다.", 404),
+    POSTING_NOT_FOUND("C4042", "공고를 찾을 수 없습니다.", 404),
+    RESUME_NOT_FOUND("C4043", "이력서를 찾을 수 없습니다.", 404),
+    REPORT_NOT_FOUND("C4044", "리포트를 찾을 수 없습니다.", 404),
+    QUESTION_NOT_FOUND("C4045", "면접 질문을 찾을 수 없습니다.", 404),
     DATA_NOT_FOUND("C404", "정보를 불러올 수 없습니다.", 404),
+    METHOD_NOT_ALLOWED("C405", "지원하지 않는 요청 방식입니다.", 405),
     EMAIL_DUPLICATION("C4091", "이미 존재하는 이메일입니다.", 409),
-    UNKNOWN_ERROR("C500", "오류가 발생하였습니다.", 500);
+    REPORT_NOT_READY("C4092", "리포트를 아직 만들고 있습니다.", 409),
+    CRAWL_RUNNING("C4093", "이미 공고와 블로그를 모으고 있습니다.", 409),
+    FILE_TOO_LARGE("C413", "파일이 너무 큽니다. 10MB까지 올릴 수 있습니다.", 413),
+    RESUME_PARSE_FAILED("C4221", "서류에서 글을 읽지 못했습니다.", 422),
+    UNKNOWN_ERROR("C500", "오류가 발생하였습니다.", 500),
+    EXTERNAL_FETCH_FAILED("C502", "외부 서비스에서 서류를 가져오지 못했습니다.", 502);
 
     private final String code;
     private final String message;
