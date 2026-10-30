@@ -47,6 +47,7 @@ src/main/java/dev/hidly/javadda/
     async/         @EnableAsync. 리포트를 뒤에서 계산해요
     text/          (위에 더해) 개인정보 가리기(PiiMasker)
     seed/          처음 띄울 때 resources/seed의 JSON으로 기업, 스킬, 강의, 공고, 블로그를 채워요(SeedDataLoader)
+  progress/        진행률(Progress, ProgressService: Redis에 두기, GET /progress/{id})
   ai/              AI 호출(AiService: 모델 고르기, 프롬프트와 스키마 붙이기, 답 읽기), 공급자(OpenAiClient, ClaudeClient), 설정(AiProperties), 호출 기록(AiCall, AiCallRecorder)
   crawl/           공고와 블로그 모으기(CrawlService), 회사별 채용 페이지 읽기(service/source의 GreenhouseSource, TossSource, KakaoSource, WoowaSource, NaverSource, LineSource, GreetingSource), 공고 정리(PostingExtractor), 피드 읽기(FeedParser), 모으는 곳(CrawlSource), 읽은 공고(CrawledItem)
   user/            회원가입, 로그인, 토큰 재발급, 로그아웃(AuthController), 내 정보(UserController)
@@ -139,6 +140,7 @@ src/main/resources/
 | `POST /reports/{id}/questions/{questionId}/answers` `{ answer }` | 연습 답변 채점. 10자가 넘어야 해요 |
 | `GET /plans`, `PUT /plans/{skill}`, `DELETE /plans/{skill}` | 보완 계획. 넣고 뺀 뒤의 목록을 돌려줘요 |
 | `GET /notes`, `PUT /notes/{skill}` `{ text }` | 면접 노트. 스킬마다 하나예요 |
+| `GET /progress/{id}` | `X-Progress-Id`로 보낸 AI 요청의 진행률 |
 
 관리자(ADMIN)만 써요
 
@@ -162,6 +164,17 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POS
 - 연습 채점: 점수(0에서 100), 좋았어요, 보완할 점, 이렇게 말해 보세요, 꼬리 질문을 받아요. 빈 칸은 규칙의 문장으로 채우고, 답변과 피드백은 `practice_answer`에 남겨요.
 - 리포트를 지우면 서류 검증, 질문, 연습 답변이 DB에서 같이 지워져요(`ON DELETE CASCADE`).
 
+## 진행률
+
+AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진행률을 남겨요(`progress` 도메인).
+
+- 동기 요청(`POST /resumes`, `POST /resumes/link`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`): 화면이 `X-Progress-Id` 헤더(`[A-Za-z0-9-]{8,64}`)를 붙이면, 요청이 끝날 때까지 `GET /progress/{id}`로 `{ progress, stage, status }`를 물어요. 계정마다 따로 둬서 남의 진행률은 읽을 수 없고, 시작 전이면 0%, waiting이에요.
+- 리포트: `GET /reports/{id}`에 `progress`와 `stage`가 붙어요. done이면 100, done이에요.
+- 저장: Redis `progress:user:이메일:아이디`, `progress:report:아이디`에 15분 동안 둬요. 서버가 여러 대여도 같은 값이에요. 1% 이상 바뀌거나 단계가 바뀔 때만 써요.
+- 계산(`Progress`): 단계마다 구간을 정해요. 이력서는 reading 0에서 12(링크는 15), analyzing 92까지, saving 99까지. 리포트는 queued 0에서 5, preparing 10, calculating 20, writing 96, saving 99. 서류 검증은 preparing 8, reviewing 97. 예상 질문은 preparing 8, writingQuestions 98. 채점은 질문이 없으면 writingQuestions 5에서 50을 먼저 하고 grading 97까지예요. 끝나면 100, done이고 실패하면 status가 failed예요. 진행률은 줄지 않아요.
+- AI 단계 안(`AiService.generate`): AI 답을 스트림으로 받아요(OpenAI `stream: true`의 `response.output_text.delta`, Claude `stream: true`의 `content_block_delta`). 첫 글자가 오기 전(모델이 생각하는 동안)은 단계의 25%까지 시간에 따라 천천히 오르고, 글자가 오기 시작하면 받은 글자 수를 어림한 답 길이(expectedChars)로 나눠 채워요. 어림한 길이는 이력서가 원문 길이, 리포트가 갭 수, 서류 검증이 문단 길이, 질문이 3600자, 채점이 900자예요. 실제 답이 더 짧으면 끝에서 한 번에 100%로 가요.
+- 스트림은 이벤트를 받기 전 429, 5xx, 연결 오류면 한 번 더 보내고, 전체 시간이 `AI_TIMEOUT_SECONDS`(기본 180초)를 넘으면 끊어요.
+
 ## 공고와 기술 블로그 모으기
 
 - `CrawlService`가 `crawl.cron`(기본 매일 새벽 4시, 한국 시각)에 돌고, 관리자는 `POST /admin/crawl`로 바로 돌려요. 한 번에 하나만 돌고, 한 곳이 실패해도 나머지는 계속해요. 결과는 `crawl_source`의 lastRunAt, lastAdded, lastError에 남아요.
@@ -170,7 +183,8 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POS
   - 블로그: 토스, 카카오, 네이버 D2, 우아한형제들, 쿠팡, 라인(LY), 당근, 무신사, 직방, 원티드의 RSS나 Atom 피드
   - 두나무, 원티드랩, 오늘의집은 공고를 모으지 못해요(공개 채용 API나 페이지 자료를 찾지 못했어요). 오늘의집은 블로그 피드도 없어요. 이 기업들은 시드 공고와 시드 블로그 글만 있어요.
 - 공고 흐름(`PostingCrawler`): 목록에서 개발 공고로 보이는 제목만 고르고(`PostingExtractor.DEV_TITLE`, 디자인, 영업, 법무, 리드 같은 제목은 빼요), 처음 보는 공고만 출처마다 `crawl.max-new-postings-per-source`(기본 20)개까지 본문을 읽어요. AI가 개발 직무인지, 한국 근무인지, 직군, 경력(3년 넘게 요구하면 버려요), 지역, 필수와 우대 역량, 소개, 마감을 정리해요. AI가 없으면 제목과 스킬 사전으로 어림하고 해외 근무지와 "경력"만 적힌 공고는 버려요. 읽은 공고는 버린 것까지 `crawled_item`에 남겨서 다시 AI로 읽지 않아요.
-- 공고 아이디는 `기업아이디-채용페이지아이디`(`toss-6576715003`)예요. 모은 공고는 `origin`이 CRAWL이고, 채용 페이지 목록에서 사라지면 `closed_at`을 적어 목록(`GET /postings`)에서 빼요. 다시 나타나면 열어요. 그 기업에서 실제 공고가 하나라도 모이면 시드 공고(SEED)는 닫아요. 닫힌 공고도 리포트에서는 그대로 열려요. 목록을 하나도 못 받은 날은 사이트가 바뀌었을 수 있어서 아무것도 닫지 않아요.
+- 원문 주소는 채용 페이지의 공고 상세 주소예요. Greenhouse가 회사 첫 화면 주소를 주는 보드(당근)는 상세 주소를 따로 만들어요(`GreenhouseSource.DETAIL_URLS`). 이미 올린 공고도 모을 때마다 지금 주소로 맞춰요.
+- 공고 아이디는 `기업아이디-채용페이지아이디`(`toss-6576715003`)예요. 모은 공고는 `origin`이 CRAWL이고, 채용 페이지 목록에서 사라지면 `closed_at`을 적어 목록(`GET /postings`)에서 빼요. 다시 나타나면 열어요. 공고 목록을 하나라도 받으면 시드 공고(SEED)는 모두 닫아요. 시드 공고의 원문 주소는 회사 채용 첫 화면이라 "원문 보기"가 대표 사이트로 가서, 실제 공고와 섞지 않아요. 닫힌 공고도 리포트에서는 그대로 열려요. 목록을 하나도 못 받은 날은 사이트가 바뀌었을 수 있어서 아무것도 닫지 않아요.
 - 블로그 흐름(`BlogCrawler`): 피드에서 처음 보는 글만 블로그마다 `crawl.max-new-posts-per-blog`(기본 5)개까지 AI가 요약하고 주제(14개 중 셋까지)와 기술을 붙여요. 새 글이 있으면 최근 글 15개로 요즘 고민 분석(headline, analysis, concerns, interview)을 다시 써요. AI가 없으면 본문 앞 두 문장과 낱말로 어림한 주제, 스킬 사전의 기술을 넣고 분석은 그대로 둬요. 글 아이디는 `post-` + 원문 주소 해시예요.
 - 안전: https만, 정해 둔 도메인(`CrawlHttp.ALLOWED_HOSTS`)과 하위 도메인으로만 요청하고, 리다이렉트한 곳도 다시 확인해요. 피드는 DOCTYPE과 외부 엔티티를 막고 읽어요(XXE). 같은 사이트에는 `crawl.request-delay-ms`(기본 500ms) 간격으로 요청해요.
 - 채용 페이지의 모양이 바뀌면 그 회사의 `source/*Source`만 고쳐요. 새 회사는 구현을 더하거나(같은 Greenhouse, 그리팅이면 시드에 한 줄) `crawl_source`에 줄을 더해요.
@@ -220,7 +234,7 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POS
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` (선택) | AI 공급자 키. 하나도 없으면 규칙으로만 계산해요 |
 | `AI_DEFAULT_MODEL` (선택) | 기본 모델. 기본 gpt-6.1-sol |
 | `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL` (선택) | 공급자 주소. 프록시나 시험용 서버를 쓸 때만 바꿔요 |
-| `AI_TIMEOUT_SECONDS` (선택) | AI 호출 시간 제한. 기본 90 |
+| `AI_TIMEOUT_SECONDS` (선택) | AI 호출(스트림 전체) 시간 제한. 기본 180 |
 | `CRAWL_ENABLED`, `CRAWL_CRON`, `CRAWL_ON_STARTUP` (선택) | 모으기 켜기(기본 true), 시각(기본 `0 0 4 * * *`), 띄울 때 한 번 모으기(기본 false) |
 | `CRAWL_MAX_POSTINGS`, `CRAWL_MAX_POSTS`, `CRAWL_DELAY_MS` (선택) | 한 번에 새로 읽을 공고 수(20), 블로그 글 수(5), 요청 간격(500) |
 
@@ -262,6 +276,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - 보완 계획, 면접 노트, 역량 이름 추천, 기술 블로그 요약
 - 처음 띄울 때 시드 자료 넣기
 - AI(OpenAI, Claude)로 이력서 읽기, 리포트 글, 서류 검증, 예상 질문, 연습 채점. 요청마다 모델 고르기, AI를 못 쓰면 규칙 계산, 호출 기록
+- AI 작업 진행률(단계와 퍼센트, 스트림으로 받은 글자 수 기준)
 - 회사 채용 페이지 9곳의 공고와 기술 블로그 10곳의 글 모으기(매일, 관리자가 바로)
 
 ## 남은 작업
