@@ -56,6 +56,13 @@ crawl:
   max-new-posts-per-blog: ${CRAWL_MAX_POSTS:5}
   request-delay-ms: ${CRAWL_DELAY_MS:500}
 
+work24:
+  api-key: ${WORK24_API_KEY:}
+  keywords: ${WORK24_KEYWORDS:개발자,프로그래머,백엔드,프론트엔드}
+  pages: ${WORK24_PAGES:3}
+  max-new-postings: ${WORK24_MAX_POSTINGS:100}
+  max-open-days: ${WORK24_MAX_OPEN_DAYS:60}
+
 jwt:
   access-token:
     expire-time: ${JWT_ACCESS_TOKEN_EXPIRE_TIME:3600000}

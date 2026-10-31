@@ -30,7 +30,7 @@ public class CrawlHttp {
             "boards-api.greenhouse.io", "api-public.toss.im", "toss.im", "toss.tech",
             "careers.kakao.com", "tech.kakao.com", "career.woowahan.com", "techblog.woowahan.com",
             "recruit.navercorp.com", "d2.naver.com", "careers.linecorp.com", "techblog.lycorp.co.jp",
-            "career.greetinghr.com", "musinsacareers.com", "medium.com", "techblog.musinsa.com");
+            "career.greetinghr.com", "musinsacareers.com", "medium.com", "techblog.musinsa.com", "work24.go.kr");
 
     private final ObjectMapper objectMapper;
     private final HttpClient client = HttpClient.newBuilder()
@@ -40,6 +40,11 @@ public class CrawlHttp {
 
     public CrawlHttp(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+    }
+
+    /** 오류 기록과 로그에 인증키가 남지 않게 가려요. 오류는 관리자 화면에도 보여요. */
+    static String masked(String url) {
+        return url == null ? "" : url.replaceAll("(?i)(authKey=)[^&]*", "$1***");
     }
 
     public static boolean allowed(String url) {
@@ -57,7 +62,7 @@ public class CrawlHttp {
 
     public String get(String url, String accept) {
         if (!allowed(url)) {
-            throw new CrawlException("허용하지 않은 주소: " + url);
+            throw new CrawlException("허용하지 않은 주소: " + masked(url));
         }
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(TIMEOUT)
@@ -70,16 +75,16 @@ public class CrawlHttp {
             try (InputStream body = response.body()) {
                 byte[] bytes = body.readNBytes(MAX_BYTES);
                 if (response.statusCode() / 100 != 2) {
-                    throw new CrawlException("HTTP " + response.statusCode() + " " + url);
+                    throw new CrawlException("HTTP " + response.statusCode() + " " + masked(url));
                 }
                 // 리다이렉트를 따라간 뒤에도 허용한 도메인이어야 해요.
                 if (!allowed(response.uri().toString())) {
-                    throw new CrawlException("허용하지 않은 곳으로 리다이렉트: " + response.uri());
+                    throw new CrawlException("허용하지 않은 곳으로 리다이렉트: " + masked(response.uri().toString()));
                 }
                 return new String(bytes, StandardCharsets.UTF_8);
             }
         } catch (IOException e) {
-            throw new CrawlException(e.getClass().getSimpleName() + " " + url);
+            throw new CrawlException(e.getClass().getSimpleName() + " " + masked(url));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new CrawlException("interrupted");
@@ -91,8 +96,12 @@ public class CrawlHttp {
         try {
             return objectMapper.readTree(body);
         } catch (RuntimeException e) {
-            throw new CrawlException("JSON이 아니에요: " + url);
+            throw new CrawlException("JSON이 아니에요: " + masked(url));
         }
+    }
+
+    public String getXml(String url) {
+        return get(url, "application/xml,text/xml");
     }
 
     public String getHtml(String url) {

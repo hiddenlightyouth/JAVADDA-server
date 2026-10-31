@@ -2,6 +2,7 @@ package dev.hidly.javadda.crawl.service;
 
 import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.company.data.entity.Company;
+import dev.hidly.javadda.company.service.CompanyService;
 import dev.hidly.javadda.crawl.data.entity.CrawlSource;
 import dev.hidly.javadda.crawl.data.entity.CrawledItem;
 import dev.hidly.javadda.crawl.data.repository.CrawledItemRepository;
@@ -34,14 +35,19 @@ public class PostingCrawler {
     private final PostingService postingService;
     private final PostingExtractor postingExtractor;
     private final CrawlProperties properties;
+    private final Work24Properties work24;
+    private final CompanyService companyService;
 
     public PostingCrawler(List<PostingSourceAdapter> adapterList, CrawledItemRepository crawledItemRepository,
-                          PostingService postingService, PostingExtractor postingExtractor, CrawlProperties properties) {
+                          PostingService postingService, PostingExtractor postingExtractor, CrawlProperties properties,
+                          Work24Properties work24, CompanyService companyService) {
         this.adapters = adapterList.stream().collect(Collectors.toMap(PostingSourceAdapter::kind, Function.identity()));
         this.crawledItemRepository = crawledItemRepository;
         this.postingService = postingService;
         this.postingExtractor = postingExtractor;
         this.properties = properties;
+        this.work24 = work24;
+        this.companyService = companyService;
     }
 
     /** 새로 올린 공고 수를 돌려줘요. */
@@ -89,7 +95,7 @@ public class PostingCrawler {
             String postingId = null;
             if (extracted.isPresent()) {
                 postingId = postingIdOf(company.getId(), raw.externalId());
-                postingService.saveCrawledPosting(toPosting(postingId, raw, extracted.get()), company.getId());
+                postingService.saveCrawledPosting(toPosting(postingId, raw, extracted.get(), PostingSource.COMPANY), company.getId());
                 openIds.add(postingId);
                 added++;
             }
@@ -109,7 +115,51 @@ public class PostingCrawler {
         return added;
     }
 
-    private static JobPosting toPosting(String id, RawPosting raw, PostingExtractor.Extracted extracted) {
+    /**
+     * 고용24처럼 여러 기업이 모인 출처에서 공고를 모아요. 기업은 공고를 올릴 때 만들어서, 버린 공고의 기업은 생기지 않아요.
+     * 새로 올린 공고 수를 돌려줘요.
+     */
+    public int crawlBoard(CrawlSource source, Optional<AiService.AiModel> model) {
+        PostingSourceAdapter adapter = adapters.get(source.getKind());
+        if (adapter == null) {
+            throw new CrawlException("모으는 방법이 없는 종류예요: " + source.getKind());
+        }
+        List<RawPosting> listed = adapter.list(source).stream()
+                .filter(raw -> raw.employer() != null && PostingExtractor.looksLikeDevPosting(raw.title()))
+                .toList();
+        Map<String, CrawledItem> seen = crawledItemRepository.findAllBySourceId(source.getId()).stream()
+                .collect(Collectors.toMap(CrawledItem::getExternalId, Function.identity(), (a, b) -> a));
+
+        int added = 0;
+        int read = 0;
+        for (RawPosting raw : listed) {
+            if (seen.containsKey(raw.externalId()) || read >= work24.maxNewPostings()) {
+                continue;
+            }
+            read++;
+            pause();
+            String detail = adapter.detail(source, raw);
+            Optional<PostingExtractor.Extracted> extracted = postingExtractor.extract(raw.employer().name(), raw, detail, model);
+            String postingId = null;
+            if (extracted.isPresent()) {
+                String companyId = companyService.ensureBoardCompany(raw.employer(), raw.url());
+                postingId = postingIdOf("w24", raw.externalId());
+                postingService.saveCrawledPosting(toPosting(postingId, raw, extracted.get(), PostingSource.WORKNET), companyId);
+                added++;
+            }
+            crawledItemRepository.save(CrawledItem.builder()
+                    .sourceId(source.getId())
+                    .externalId(raw.externalId())
+                    .postingId(postingId)
+                    .seenAt(LocalDateTime.now())
+                    .build());
+        }
+        int closed = postingService.closeExpiredBoardPostings(work24.maxOpenDays());
+        log.info("[crawlBoard] {} 공고 {}개 중 새로 {}개, 닫음 {}개", source.getKind(), listed.size(), added, closed);
+        return added;
+    }
+
+    private static JobPosting toPosting(String id, RawPosting raw, PostingExtractor.Extracted extracted, PostingSource source) {
         return JobPosting.builder()
                 .id(id)
                 .title(raw.title().length() <= 255 ? raw.title() : raw.title().substring(0, 255))
@@ -121,7 +171,7 @@ public class PostingCrawler {
                 .required(extracted.required())
                 .preferred(extracted.preferred())
                 .summary(trim(extracted.summary(), 1000))
-                .source(PostingSource.COMPANY)
+                .source(source)
                 .url(trim(raw.url(), 1000))
                 .build();
     }

@@ -1,4 +1,5 @@
 [
+  { "companyId": "work24", "kind": "WORK24", "target": "", "label": "" },
   { "companyId": "toss", "kind": "TOSS", "target": "", "label": "" },
   { "companyId": "kakao", "kind": "KAKAO", "target": "", "label": "" },
   { "companyId": "naver", "kind": "NAVER", "target": "", "label": "" },

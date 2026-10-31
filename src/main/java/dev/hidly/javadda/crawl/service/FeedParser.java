@@ -26,7 +26,7 @@ public final class FeedParser {
     }
 
     public static List<FeedItem> parse(String xml) {
-        Document document = read(xml);
+        Document document = document(xml);
         List<FeedItem> items = new ArrayList<>();
         NodeList rss = document.getElementsByTagName("item");
         for (int i = 0; i < rss.getLength(); i++) {
@@ -56,7 +56,8 @@ public final class FeedParser {
     private static final java.util.regex.Pattern INVALID_XML =
             java.util.regex.Pattern.compile("[^\\x09\\x0A\\x0D\\x20-\\uD7FF\\uE000-\\uFFFD\\x{10000}-\\x{10FFFF}]");
 
-    private static Document read(String raw) {
+    /** 외부에서 받은 XML을 안전하게 읽어요. 고용24 응답도 이걸로 읽어요. */
+    public static Document document(String raw) {
         String xml = INVALID_XML.matcher(raw == null ? "" : raw).replaceAll("");
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();

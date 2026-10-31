@@ -18,6 +18,8 @@ public class CompanyResponseDto {
     private String industry;
     private String site;
     private String techBlog;
+    /** 기업 버튼 줄에 보여줄 기업인지예요. 고용24로 들어온 기업은 공고에서만 보여요. */
+    private boolean featured;
 
     public static CompanyResponseDto from(Company company) {
         return CompanyResponseDto.builder()
@@ -28,6 +30,7 @@ public class CompanyResponseDto {
                 .industry(company.getIndustry())
                 .site(company.getSite())
                 .techBlog(company.getTechBlog())
+                .featured(company.isFeatured())
                 .build();
     }
 }
