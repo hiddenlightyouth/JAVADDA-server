@@ -138,7 +138,8 @@ src/main/resources/
 | `DELETE /reports/{id}` | 리포트 지우기 |
 | `GET /reports/{id}/reviews/{docType}` | 서류 검증. docType은 coverLetter, resume, portfolio |
 | `GET /reports/{id}/questions` | 예상 질문(확률 순서) |
-| `POST /reports/{id}/questions/{questionId}/answers` `{ answer }` | 연습 답변 채점. 10자가 넘어야 해요 |
+| `POST /reports/{id}/questions/{questionId}/answers` `{ answer }` | 연습 답변 채점. 비어 있지 않으면 짧아도 채점해요 |
+| `GET /reports/{id}/questions/answers` | 이 리포트에서 연습한 답변(최근 것부터). 질문 글, 내 답, 피드백(모범 답변 포함)을 담아요 |
 | `GET /plans`, `PUT /plans/{skill}`, `DELETE /plans/{skill}` | 보완 계획. 넣고 뺀 뒤의 목록을 돌려줘요 |
 | `GET /notes`, `PUT /notes/{skill}` `{ text }` | 면접 노트. 스킬마다 하나예요 |
 | `GET /progress/{id}` | `X-Progress-Id`로 보낸 AI 요청의 진행률 |
@@ -168,7 +169,7 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POS
 - 리포트(`ReportAiWriter`): 규칙 계산이 끝난 뒤 공고, 서류, 갭(종류 포함)을 보내 해설과 갭마다 근거, 보완 방법(부족과 보완만), 어필 포인트와 주의(강점만), 예상 질문 둘을 받아요. 점수와 갭 종류는 바꾸지 않아요. 비거나 모자란 칸은 규칙의 글을 둬요.
 - 서류 검증(`ReviewAiWriter`): 관점(docType), 공고, 갭, 문단 여덟 개, 기술 블로그 최근 글 제목 셋을 보내요. 부합도는 규칙대로(리포트 적합도 60%, 좋아요 문단 비율 40%) 계산해요. AI가 쓴 검증은 `document_review`에 리포트와 문서 종류마다 저장하고 다시 써요.
 - 예상 질문(`InterviewAiWriter`): 질문을 확률 순서로 14개까지 받아 `q-1`부터 아이디를 붙이고 `interview_question_set`에 저장해요. 규칙으로 만든 질문도 저장해서 연습 답변이 늘 같은 아이디로 찾아요. 확률은 0에서 1로 자르고, 모르는 유형은 tech, 모르는 출처는 corpus로 봐요.
-- 연습 채점: 점수(0에서 100), 좋았어요, 보완할 점, 이렇게 말해 보세요, 꼬리 질문을 받아요. 빈 칸은 규칙의 문장으로 채우고, 답변과 피드백은 `practice_answer`에 남겨요.
+- 연습 채점: 점수(0에서 100), 좋았어요, 보완할 점, 이렇게 말해 보세요, 꼬리 질문, 모범 답변(modelAnswer, 이렇게 답했으면 좋았어요)을 받아요. 모범 답변은 지원자가 말한 경험을 바탕으로 빠진 답변 포인트를 채우고, 없는 경험이나 숫자는 지어내지 않아요. 빈 칸은 규칙의 문장으로 채우고, 답변과 피드백은 `practice_answer`에 남겨 `GET .../questions/answers`로 다시 보여줘요. 모범 답변을 더하기 전에 저장한 답변은 modelAnswer가 null이에요.
 - 리포트를 지우면 서류 검증, 질문, 연습 답변이 DB에서 같이 지워져요(`ON DELETE CASCADE`).
 
 ## 진행률
@@ -179,7 +180,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 - 리포트: `GET /reports/{id}`에 `progress`와 `stage`가 붙어요. done이면 100, done이에요.
 - 저장: Redis `progress:user:이메일:아이디`, `progress:report:아이디`에 15분 동안 둬요. 서버가 여러 대여도 같은 값이에요. 1% 이상 바뀌거나 단계가 바뀔 때만 써요.
 - 계산(`Progress`): 단계마다 구간을 정해요. 이력서는 reading 0에서 12(링크는 15), analyzing 92까지, saving 99까지. 리포트는 queued 0에서 5, preparing 10, calculating 20, writing 96, saving 99. 서류 검증은 preparing 8, reviewing 97. 예상 질문은 preparing 8, writingQuestions 98. 채점은 질문이 없으면 writingQuestions 5에서 50을 먼저 하고 grading 97까지예요. 끝나면 100, done이고 실패하면 status가 failed예요. 진행률은 줄지 않아요.
-- AI 단계 안(`AiService.generate`): AI 답을 스트림으로 받아요(OpenAI `stream: true`의 `response.output_text.delta`, Claude `stream: true`의 `content_block_delta`). 첫 글자가 오기 전(모델이 생각하는 동안)은 단계의 25%까지 시간에 따라 천천히 오르고, 글자가 오기 시작하면 받은 글자 수를 어림한 답 길이(expectedChars)로 나눠 채워요. 어림한 길이는 이력서가 원문 길이, 리포트가 갭 수, 서류 검증이 문단 길이, 질문이 3600자, 채점이 900자예요. 실제 답이 더 짧으면 끝에서 한 번에 100%로 가요.
+- AI 단계 안(`AiService.generate`): AI 답을 스트림으로 받아요(OpenAI `stream: true`의 `response.output_text.delta`, Claude `stream: true`의 `content_block_delta`). 첫 글자가 오기 전(모델이 생각하는 동안)은 단계의 25%까지 시간에 따라 천천히 오르고, 글자가 오기 시작하면 받은 글자 수를 어림한 답 길이(expectedChars)로 나눠 채워요. 어림한 길이는 이력서가 원문 길이, 리포트가 갭 수, 서류 검증이 문단 길이, 질문이 3600자, 채점이 1500자예요. 실제 답이 더 짧으면 끝에서 한 번에 100%로 가요.
 - 일반 응답: `/api/*` 응답은 다 만든 뒤에 `Content-Length`와 `ETag`를 붙여요(`ShallowEtagHeaderFilter`, `common/web`). 화면은 받은 바이트를 Content-Length로 나눠 불러오는 정도를 퍼센트로 보여주고, 같은 응답이면 304로 다시 받지 않아요.
 - 스트림은 이벤트를 받기 전 429, 5xx, 연결 오류면 한 번 더 보내고, 전체 시간이 `AI_TIMEOUT_SECONDS`(기본 180초)를 넘으면 끊어요.
 
@@ -218,7 +219,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
   - 포트폴리오: 프로젝트 문단 셋(문제와 해결과 성과가 다 있으면 좋아요, 아니면 고쳐요와 면접 예상), 배포와 운영 이야기가 없으면 빠졌어요예요.
   - 부합도는 리포트 적합도 60%와 좋아요 문단 비율 40%예요. 더 어필할 점에는 그 기업 기술 블로그의 최근 글 제목을 넣어요.
 - 예상 질문(`QuestionGenerator`): 성과가 있는 첫 문단(0.92), 강점 셋, 부족하거나 약한 필수 역량 둘, 직군별 공통 기출 둘, 기술 블로그 최근 글, 협업 질문으로 만들고 확률 순서로 돌려줘요. 기업별 기출 자료가 없어서 기출은 "백엔드 공통 기출"처럼 직군 공통으로만 적어요. 질문은 저장하지 않고 리포트와 서류로 매번 같게 만들어서, 아이디(`q-p-1`, `q-s-0`, `q-g-0`, `q-cs-0`, `q-b-0`, `q-c-0`)로 찾아요.
-- 연습 채점(`AnswerGrader`): 40점에서 시작해 답변 포인트 하나마다 15점, 숫자 10점, 흐름을 잇는 말(먼저, 그래서, 결과, 이후, 때문) 10점을 더하고, 30낱말보다 짧으면 15점, 220낱말보다 길면 5점을 빼요. 20점에서 98점 사이예요. 답변은 저장하지 않아요.
+- 연습 채점(`AnswerGrader`): 40점에서 시작해 답변 포인트 하나마다 15점, 숫자 10점, 흐름을 잇는 말(먼저, 그래서, 결과, 이후, 때문) 10점을 더하고, 30낱말보다 짧으면 15점, 220낱말보다 길면 5점을 빼요. 20점에서 98점 사이예요. 모범 답변은 답변 포인트를 상황, 행동, 결과 순서로 잇는 말하기 틀이에요. 답변과 피드백은 `practice_answer`에 저장해요.
 - 리포트를 만든 서류를 지우면 서류 검증과 예상 질문은 대표 서류로 해요. 재진단은 대표 서류로 하고, 대표가 없으면 그 리포트를 만든 서류로 해요.
 
 ## 시드 자료

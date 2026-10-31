@@ -70,7 +70,23 @@ public class AnswerGrader {
                 .improve(improve)
                 .rephrase(List.of("\"" + head + "\"를 \"먼저 상황은 ~였고, 저는 ~했으며, 그 결과 ~였습니다\"의 순서로 다시 말해 보세요."))
                 .followUp(question.getFollowUp())
+                .modelAnswer(modelAnswer(question))
                 .build();
+    }
+
+    /**
+     * AI가 없을 때의 모범 답변이에요. 답변 포인트를 상황, 행동, 결과의 순서로 이어서, 내 경험을 넣어 말할 틀을 보여줘요.
+     * 지원자의 경험을 지어내지 않게 "제 경험에서는"처럼 비워 둘 자리를 말로 적어요.
+     */
+    static String modelAnswer(InterviewQuestionResponseDto question) {
+        List<String> points = question.getAnswerPoints() == null ? List.of() : question.getAnswerPoints();
+        StringBuilder text = new StringBuilder("먼저 제 경험에서 어떤 상황이었는지 한 문장으로 말씀드릴게요. ");
+        if (!points.isEmpty()) {
+            text.append("그 상황에서 ").append(String.join(", ", points.stream().limit(3).toList())).append("에 집중했어요. ");
+        }
+        text.append("제가 직접 한 일을 순서대로 설명하고, 그 결과가 숫자로 어떻게 달라졌는지 말씀드릴게요. ");
+        text.append("마지막으로 이 경험에서 배운 점을 이 회사에서 어떻게 쓰고 싶은지로 마무리할게요.");
+        return text.toString();
     }
 
     /** 답변 포인트의 낱말(조사를 뗀 두 글자 이상) 중 하나의 앞 두 글자가 답변에 있으면 짚은 것으로 봐요. */
