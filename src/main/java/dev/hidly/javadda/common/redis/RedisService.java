@@ -4,6 +4,8 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.stereotype.Component;
 import java.time.Duration;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Component
 public class RedisService {
@@ -33,5 +35,24 @@ public class RedisService {
 
     public boolean hasKey(String key) {
         return Boolean.TRUE.equals(redisTemplate.hasKey(key));
+    }
+
+    /** 집합(Set)에 값을 더해요. 계정마다 로그인한 기기 아이디를 모아 둘 때 써요. */
+    public void addToSet(String key, String value) {
+        redisTemplate.opsForSet().add(key, value);
+    }
+
+    public Set<String> getSetMembers(String key) {
+        Set<Object> members = redisTemplate.opsForSet().members(key);
+        return members == null ? Set.of() : members.stream().map(Object::toString).collect(Collectors.toSet());
+    }
+
+    public void removeFromSet(String key, String value) {
+        redisTemplate.opsForSet().remove(key, value);
+    }
+
+    /** 키가 사라질 때까지 남은 시간을 다시 정해요. */
+    public void expire(String key, Duration duration) {
+        redisTemplate.expire(key, duration);
     }
 }
