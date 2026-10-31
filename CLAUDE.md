@@ -21,7 +21,7 @@
 ## 기술 스택
 
 - Java 21, Spring Boot 4.1 (Spring MVC, Spring Security, Spring Data JPA, Validation)
-- MariaDB, Redis (Refresh Token과 로그아웃한 토큰의 블랙리스트)
+- MariaDB, Redis (로그인한 기기(세션)와 그 Refresh Token, 로그아웃한 토큰의 블랙리스트)
 - JWT (jjwt 0.12), 비밀번호는 BCrypt
 - Jackson 3 (`tools.jackson`). 어노테이션은 그대로 `com.fasterxml.jackson.annotation`이에요.
 - PDFBox 3 (PDF에서 글자 꺼내기)
@@ -89,6 +89,31 @@ src/main/resources/
 - 화면에 보이는 글(리포트 해설, 피드백, 질문)은 프론트엔드 텍스트 규칙을 따라요. 조사는 `Josa`로 붙여서 "을(를)"을 쓰지 않아요.
 - 오류 메시지(`ErrorCode`)는 기존대로 "~습니다" 말투예요. 프론트엔드는 코드를 보고 자기 문구를 보여줘요.
 
+## 로그인과 세션
+
+- 로그인(가입 포함)할 때마다 세션(로그인한 기기)을 새로 만들어요. 세션 아이디(`sid`)는 Access Token과 Refresh Token의 `sid` 클레임에 들어가고, 토큰마다 `jti`도 붙어요.
+- 세션은 Redis의 `session:세션아이디`(기기 이름, User-Agent, IP, 만든 때, 마지막으로 쓴 때, 마지막으로 내준 Refresh Token)와 `sessions:이메일`(그 계정의 세션 아이디 모음)에 Refresh Token 만료(기본 7일)까지 둬요(`SessionStore`).
+- 기기 이름은 화면이 로그인 요청에 붙이는 `deviceName`(macOS의 Chrome 등)이고, IP는 CF-Connecting-IP, X-Forwarded-For의 첫 값, X-Real-IP, 연결 주소 순서로 읽어요(`ClientInfo`). 보내는 쪽이 바꿀 수 있는 값이라 보여주기만 하고 권한 판단에는 쓰지 않아요.
+- 재발급은 세션의 마지막 Refresh Token과 같아야 하고, 같은 세션으로 새 토큰을 내주며 마지막으로 쓴 때와 IP를 고쳐요. 이미 바꾼 옛 Refresh Token은 받지 않아요.
+- 세션을 지우면(로그아웃, 다른 기기 로그아웃) 그 `sid`를 가진 토큰은 남은 시간과 상관없이 다음 요청부터 막혀요(`JwtTokenProvider.validateToken`). 그래서 요청마다 Redis를 한 번 더 봐요.
+- 세션을 쓰기 전에 발급한 토큰(`sid` 없음)은 예전처럼 `refresh:이메일`로 재발급하고, 그때 새 세션으로 옮겨요. 이 토큰은 Refresh Token 만료(7일)가 지나면 다 사라져서, 그 뒤에는 이 길을 지워도 돼요.
+- 로그인 기록은 `login_history` 테이블에 로그인마다 한 줄(세션 아이디, 기기 이름, User-Agent, IP, 때)이에요. 계정을 지우면 같이 지워져요(`ON DELETE CASCADE`). 운영 DB는 `ddl-auto: validate`라 처음 올릴 때 아래 테이블을 먼저 만들어요.
+
+```sql
+CREATE TABLE login_history (
+  id bigint NOT NULL AUTO_INCREMENT,
+  user_id bigint NOT NULL,
+  session_id varchar(64) NOT NULL,
+  device_name varchar(100) DEFAULT NULL,
+  user_agent varchar(500) DEFAULT NULL,
+  ip_address varchar(64) DEFAULT NULL,
+  logged_in_at datetime(6) NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_login_history_user (user_id, logged_in_at),
+  CONSTRAINT fk_login_history_user FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
 ## 응답 형식
 
 모든 응답은 `GlobalResponse`예요. 성공이면 `error`의 값이 null이고, 실패면 `data`가 null이에요. 프론트엔드의 `readResult`(`src/lib/http.ts`)가 이 모양을 읽어요.
@@ -122,8 +147,11 @@ src/main/resources/
 
 | 메서드와 주소 | 하는 일 |
 | --- | --- |
-| `POST /auth/logout` | 로그아웃. 토큰을 블랙리스트에 넣어요 |
+| `POST /auth/logout` | 로그아웃. 이 기기의 세션만 끝내고 Access Token을 블랙리스트에 넣어요. 다른 기기는 그대로예요 |
+| `GET /auth/sessions` | 로그인한 기기(세션) 목록. 지금 쓰는 기기(`current`)가 맨 앞이고 나머지는 최근에 쓴 것부터예요 |
+| `DELETE /auth/sessions/{sessionId}` | 다른 기기 로그아웃시키기. 그 기기의 토큰은 다음 요청부터 막혀요. 남의 세션이나 없는 세션은 404(C4046) |
 | `GET /users/me` | 내 정보(id, email, name, role, registeredAt) |
+| `GET /users/me/login-history?page=&size=` | 로그인 기록(최근 것부터, `{ items, page, size, hasNext }`). size는 50까지, 지금 쓰는 기기의 로그인에 `current`가 붙어요 |
 | `GET /resumes` | 내 서류 전부(`list`, 최근 것부터)와 대표 서류 아이디(`primaryId`) |
 | `GET /resumes/{id}` | 서류 하나 |
 | `POST /resumes` (multipart `file`) | PDF 올리기. 10MB까지, `.pdf`이고 내용이 PDF여야 해요. AI가 읽느라 1분 가까이 걸릴 수 있어요 |
@@ -279,6 +307,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 ## 현재까지 구현된 기능
 
 - 회원가입, 로그인, 토큰 재발급, 로그아웃, 내 정보
+- 로그인한 기기(세션) 목록과 다른 기기 로그아웃, 로그인 기록
 - 서버 기능 조회(/config)
 - 기업 목록, 공고 목록과 검색과 정렬(적합도 포함), 공고 하나
 - PDF, GitHub, 노션 서류 올리기와 역량, 문단 뽑기, 역량 고치기, 대표 이력서, 서류 지우기
@@ -294,7 +323,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 
 - 로그인하지 않은 진단: 이력서와 리포트 API는 로그인이 필요해서, 프론트엔드는 로그인하지 않았으면 서류를 올리거나 진단할 때 로그인 화면으로 보내요. 손님도 진단하게 하려면 브라우저 소유자 키(`X-Owner-Key`)로 손님 자료를 두고 로그인할 때 계정으로 옮기는 흐름이 필요해요.
 - 프론트엔드는 이 서버의 API로 바뀌었어요(JAVADDA-frontend의 `src/lib/gap.ts`, `blogs.ts`). 사이드바는 공고 목록에 없는(닫힌) 공고의 리포트 제목을 못 그려서, `GET /reports`의 postingTitle과 companyName을 쓰게 바꿔야 해요.
-- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 앱 로그인 코드(`/auth/app/*`), 로그인한 기기와 로그인 기록(`/auth/sessions`, `/users/me/login-history`), 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 관리자(`/admin/*`, `/ai-usage/*`), 예전 채팅 옮기기(`/users/me/chats/claim`)
+- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 앱 로그인 코드(`/auth/app/*`), 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 관리자(`/admin/*`, `/ai-usage/*`), 예전 채팅 옮기기(`/users/me/chats/claim`)
 - 실제 키로 AI 호출 확인: 개발할 때는 키가 없어서 OpenAI와 Claude 응답 모양을 흉내 낸 시험 서버로만 확인했어요. 운영 키로 한 번씩 불러 보고, 프롬프트의 결과 품질(숙련도 기준, 공고 걸러내기)을 표본으로 점검해요.
 - 두나무, 원티드랩, 오늘의집 공고 모으기와 워크넷(고용24) API. 오늘의집 블로그는 피드가 없어 HTML 목록을 읽어야 해요.
 - AI가 사전에 없는 스킬을 찾으면 레이더 축이 CS 기초로 잡혀요. 새 스킬을 `skill` 테이블에 축과 함께 더하는 흐름이 필요해요.
