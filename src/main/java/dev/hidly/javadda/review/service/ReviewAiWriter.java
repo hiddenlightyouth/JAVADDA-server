@@ -25,7 +25,8 @@ import java.util.Optional;
 @Component
 @RequiredArgsConstructor
 public class ReviewAiWriter {
-    private static final int MAX_PARAGRAPHS = 8;
+    /** AI에 보낼 서류 문단 수예요. 문단을 제목과 기간 줄에서 잘게 나눠서, 뒤쪽 내용(교육, 활동)이 빠지지 않게 넉넉히 둬요. */
+    private static final int MAX_PARAGRAPHS = 12;
 
     private final AiService aiService;
 

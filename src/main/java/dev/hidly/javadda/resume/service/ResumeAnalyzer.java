@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class ResumeAnalyzer {
     private static final int MAX_SKILLS = 30;
-    private static final int MAX_PARAGRAPHS = 12;
+    private static final int MAX_PARAGRAPHS = 16;
     private static final int MIN_PARAGRAPH = 30;
     private static final int MAX_PARAGRAPH = 1000;
     private static final int MAX_EVIDENCE = 150;
@@ -111,32 +111,54 @@ public class ResumeAnalyzer {
         return sentence.length() <= MAX_EVIDENCE ? sentence : sentence.substring(0, MAX_EVIDENCE - 3).strip() + "...";
     }
 
+    /** 이력서의 제목 줄이에요(교육, 활동, 프로젝트 등). 이 줄에서 새 문단을 시작해요. */
+    private static final Pattern HEADING = Pattern.compile(
+            "^(자기\\s*소개|소개|경력|경험|주요\\s*프로젝트|프로젝트|기술\\s*스택|기술|스킬|교육|학력|활동|대외\\s*활동|수상|수상\\s*경력|자격증?|어학|연락처"
+                    + "|about|summary|projects?|experience|work experience|education|skills?|tech stack|awards?|activities|certifications?)\\s*:?$",
+            Pattern.CASE_INSENSITIVE);
+    /** 기간이 적힌 줄이에요(2025.12 ~ 2026.02, 2024.03 - 현재). 새 프로젝트나 경력이 시작되는 줄이라 그 앞에서 끊어요. */
+    private static final Pattern PERIOD = Pattern.compile(".*\\d{4}\\s*[.\\-/]\\s*\\d{1,2}\\s*[~\\-–]\\s*(\\d{4}|현재|재직|진행).*");
+    private static final int MAX_HEADING = 20;
+
     /**
-     * 문단을 나눠요. 빈 줄로 나뉘어 있으면 그대로 쓰고, PDF처럼 줄마다 끊겨 있으면 문장이 끝나는 줄에서 이어 붙여 문단을 만들어요.
+     * 문단을 나눠요. 빈 줄로 나뉘어 있으면 빈 줄에서, PDF처럼 줄마다 끊겨 있으면 문장이 끝나는 줄에서 이어 붙여 문단을 만들어요.
+     * 어느 쪽이든 제목 줄(교육, 활동 등)과 기간이 적힌 줄에서는 새 문단을 시작해요. 연락처와 소개, 학력과 활동이 한 문단에 섞이지 않게요.
+     * 제목은 새 문단의 맨 앞에 붙여 어떤 내용인지 남겨요.
      */
-    private static List<String> splitBlocks(String text) {
-        List<String> blocks = BLANK_LINE.splitAsStream(text).map(String::strip).filter(block -> !block.isEmpty()).toList();
+    static List<String> splitBlocks(String text) {
+        boolean byBlankLine = BLANK_LINE.splitAsStream(text).map(String::strip).filter(block -> !block.isEmpty()).count() >= 3;
         List<String> paragraphs = new ArrayList<>();
-        if (blocks.size() >= 3) {
-            blocks.forEach(block -> paragraphs.add(block.replaceAll("\\s+", " ")));
-        } else {
-            StringBuilder current = new StringBuilder();
-            for (String rawLine : text.split("\\n")) {
-                String line = rawLine.strip();
-                if (line.isEmpty()) {
-                    flush(current, paragraphs);
-                    continue;
-                }
-                if (!current.isEmpty()) {
-                    current.append(' ');
-                }
-                current.append(line);
-                if (current.length() >= 80 && LINE_END.matcher(line).matches()) {
-                    flush(current, paragraphs);
-                }
+        StringBuilder current = new StringBuilder();
+        String heading = "";
+        for (String rawLine : text.split("\\n")) {
+            String line = rawLine.strip();
+            if (line.isEmpty()) {
+                flush(current, paragraphs);
+                continue;
             }
-            flush(current, paragraphs);
+            if (line.length() <= MAX_HEADING && HEADING.matcher(line).matches()) {
+                flush(current, paragraphs);
+                heading = line.replaceAll(":$", "").strip();
+                current.append(heading);
+                continue;
+            }
+            // 제목만 담긴 문단이 아니면 기간 줄 앞에서 끊어요.
+            if (PERIOD.matcher(line).matches() && current.length() > heading.length()) {
+                flush(current, paragraphs);
+            }
+            // 같은 제목 아래에서 새로 시작하는 문단에는 제목을 다시 붙여요.
+            if (current.isEmpty()) {
+                current.append(heading);
+            }
+            if (!current.isEmpty()) {
+                current.append(' ');
+            }
+            current.append(line);
+            if (!byBlankLine && current.length() >= 80 && LINE_END.matcher(line).matches()) {
+                flush(current, paragraphs);
+            }
         }
+        flush(current, paragraphs);
         return paragraphs;
     }
 
