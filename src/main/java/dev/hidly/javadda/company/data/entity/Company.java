@@ -16,6 +16,9 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(name = "company")
 public class Company {
+    /** 고용24에서 공고와 함께 들어온 기업의 순서예요. 이보다 앞선 기업만 기업 버튼 줄에 나와요. */
+    public static final int BOARD_ORDER = 1000;
+
     /** 프론트엔드의 로고 파일 이름(public/logos/아이디.png)과 같은 영문 아이디예요. */
     @Id
     @Column(length = 50)
@@ -42,4 +45,9 @@ public class Company {
     /** 기업 버튼 줄의 순서 */
     @Column(nullable = false)
     private Integer displayOrder;
+
+    /** 기업 버튼 줄과 기업으로 둘러보기에 보여줄 기업이에요. */
+    public boolean isFeatured() {
+        return displayOrder != null && displayOrder < BOARD_ORDER;
+    }
 }

@@ -8,6 +8,7 @@ import dev.hidly.javadda.posting.data.entity.JobPosting;
 import dev.hidly.javadda.posting.data.enums.CareerLevel;
 import dev.hidly.javadda.posting.data.enums.JobFamily;
 import dev.hidly.javadda.posting.data.enums.PostingOrigin;
+import dev.hidly.javadda.posting.data.enums.PostingSource;
 import dev.hidly.javadda.posting.data.enums.PostingSort;
 import dev.hidly.javadda.posting.data.exception.PostingNotFoundException;
 import dev.hidly.javadda.posting.data.repository.JobPostingRepository;
@@ -106,6 +107,26 @@ public class PostingService {
             if (open && posting.getClosedAt() != null && crawled) {
                 posting.setClosedAt(null);
             } else if (!open && posting.getClosedAt() == null) {
+                posting.setClosedAt(now);
+                closed++;
+            }
+        }
+        return closed;
+    }
+
+    /**
+     * 고용24 공고를 닫아요. 목록을 다 읽지 않아서 목록에 없다고 닫을 수 없으니, 마감이 지났거나
+     * 마감일 없이 올린 지 오래된 공고를 닫아요. 닫은 수를 돌려줘요.
+     */
+    @Transactional
+    public int closeExpiredBoardPostings(int maxOpenDays) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime oldest = now.minusDays(maxOpenDays);
+        int closed = 0;
+        for (JobPosting posting : jobPostingRepository.findOpenWithCompany()) {
+            boolean board = posting.getOrigin() == PostingOrigin.CRAWL && posting.getSource() == PostingSource.WORKNET;
+            boolean expired = posting.getDeadline() == null ? posting.getPostedAt().isBefore(oldest) : posting.getDeadline().isBefore(now);
+            if (board && expired) {
                 posting.setClosedAt(now);
                 closed++;
             }

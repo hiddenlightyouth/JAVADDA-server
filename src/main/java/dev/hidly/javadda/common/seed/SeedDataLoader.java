@@ -226,6 +226,11 @@ public class SeedDataLoader implements ApplicationRunner {
 
     private void seedCrawlSources() {
         if (crawlSourceRepository.count() > 0) {
+            // 이미 시드를 넣은 DB에도 고용24 출처는 더해요.
+            if (!crawlSourceRepository.existsByKind(CrawlKind.WORK24)) {
+                crawlSourceRepository.save(CrawlSource.builder().companyId("work24").kind(CrawlKind.WORK24).enabled(true).build());
+                log.info("[seedCrawlSources] 고용24 출처 등록");
+            }
             return;
         }
         List<CrawlSourceSeed> seeds = read("crawl-sources.json", new TypeReference<>() {});

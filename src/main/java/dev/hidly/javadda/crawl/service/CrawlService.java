@@ -91,17 +91,22 @@ public class CrawlService {
 
     /** 목록을 받았으면 true예요(새 공고가 없어도). */
     private boolean runSource(CrawlSource source, Optional<AiService.AiModel> model) {
-        Optional<Company> company = companyService.findCompany(source.getCompanyId());
-        if (company.isEmpty()) {
+        boolean board = source.getKind().isBoard();
+        Optional<Company> company = board ? Optional.empty() : companyService.findCompany(source.getCompanyId());
+        if (!board && company.isEmpty()) {
             log.warn("[runSource] 없는 기업의 출처예요: {}", source.getCompanyId());
             return false;
         }
         int added = 0;
         String error = null;
         try {
-            added = source.getKind().isBlog()
-                    ? blogCrawler.crawl(source, company.get(), model)
-                    : postingCrawler.crawl(source, company.get(), model);
+            if (board) {
+                added = postingCrawler.crawlBoard(source, model);
+            } else {
+                added = source.getKind().isBlog()
+                        ? blogCrawler.crawl(source, company.get(), model)
+                        : postingCrawler.crawl(source, company.get(), model);
+            }
         } catch (RuntimeException e) {
             error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             log.warn("[runSource] 모으기 실패: {} {} {}", source.getCompanyId(), source.getKind(), error);
