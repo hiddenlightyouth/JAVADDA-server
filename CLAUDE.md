@@ -214,7 +214,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 
 ## 공고와 기술 블로그 모으기
 
-- `CrawlService`가 `crawl.cron`(기본 매일 새벽 4시, 한국 시각)에 돌고, 관리자는 `POST /admin/crawl`로 바로 돌려요. 한 번에 하나만 돌고, 한 곳이 실패해도 나머지는 계속해요. 결과는 `crawl_source`의 lastRunAt, lastAdded, lastError에 남아요.
+- `CrawlService`가 `crawl.cron`(기본 매일 새벽 4시, 한국 시각)에 돌고, 관리자는 `POST /admin/crawl`로 바로 돌려요. 서버를 띄울 때도 시드를 넣은 뒤 한 번 모아요(`crawl.on-startup`). 한 번에 하나만 돌고, 한 곳이 실패해도 나머지는 계속해요. 결과는 `crawl_source`의 lastRunAt, lastAdded, lastError에 남아요.
 - 모으는 곳(`crawl_source`, 시드는 `seed/crawl-sources.json`)
   - 공고: 토스(채용 API), 카카오(채용 API, 테크 직군), 네이버(목록 API, Tech 분류), 우아한형제들(채용 API, 개발 직군), 쿠팡과 당근(Greenhouse 보드), 라인(채용 사이트 page-data, LINE Plus Engineering), 무신사와 직방(그리팅 채용 페이지의 __NEXT_DATA__)
   - 블로그: 토스, 카카오, 네이버 D2, 우아한형제들, 쿠팡, 라인(LY), 당근, 무신사, 직방, 원티드의 RSS나 Atom 피드
@@ -279,7 +279,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 | `AI_EFFORT` (선택) | 모델이 생각하는 양(low, medium, high). 기본 low. 비우면 모델 기본값 |
 | `AI_PREFETCH` (선택) | 리포트를 만든 뒤 서류 검증과 예상 질문을 미리 만들지. 기본 true |
 | `AI_TIMEOUT_SECONDS` (선택) | AI 호출(스트림 전체) 시간 제한. 기본 180 |
-| `CRAWL_ENABLED`, `CRAWL_CRON`, `CRAWL_ON_STARTUP` (선택) | 모으기 켜기(기본 true), 시각(기본 `0 0 4 * * *`), 띄울 때 한 번 모으기(기본 false) |
+| `CRAWL_ENABLED`, `CRAWL_CRON`, `CRAWL_ON_STARTUP` (선택) | 모으기 켜기(기본 true), 시각(기본 `0 0 4 * * *`), 띄울 때 한 번 모으기(기본 true) |
 | `WORK24_API_KEY` (선택) | 고용24 채용정보 Open API 인증키. 없으면 고용24 공고를 모으지 않아요 |
 | `ALIO_API_KEY` (선택) | 청년 일자리 올인원(opendata.alio.go.kr)의 공공기관 채용정보 인증키. 없으면 공공기관 공고를 모으지 않아요 |
 | `DATA_GO_KR_API_KEY` (선택) | 공공데이터포털의 공공기관 채용정보 조회서비스 키. 올인원과 같은 자료라 공고는 늘지 않고, 올인원이 실패하거나 키가 없을 때 대신 불러요 |

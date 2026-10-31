@@ -51,7 +51,7 @@ ai:
 crawl:
   enabled: ${CRAWL_ENABLED:true}
   cron: ${CRAWL_CRON:0 0 4 * * *}
-  on-startup: ${CRAWL_ON_STARTUP:false}
+  on-startup: ${CRAWL_ON_STARTUP:true}
   max-new-postings-per-source: ${CRAWL_MAX_POSTINGS:20}
   max-new-posts-per-blog: ${CRAWL_MAX_POSTS:5}
   request-delay-ms: ${CRAWL_DELAY_MS:500}
