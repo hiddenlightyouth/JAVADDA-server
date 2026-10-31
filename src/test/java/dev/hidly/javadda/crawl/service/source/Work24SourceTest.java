@@ -57,6 +57,32 @@ class Work24SourceTest {
     }
 
     @Test
+    void 공채속보_목록을_읽는다() {
+        String xml = """
+                <dhsOpenEmpInfoList><total>1</total><startPage>1</startPage><display>100</display>
+                  <dhsOpenEmpInfo><empSeqno>183401</empSeqno><empWantedTitle>2026년 신입사원 채용</empWantedTitle><empBusiNm>아이엠증권</empBusiNm>
+                  <coClcdNm>중견기업</coClcdNm><empWantedStdt>20261026</empWantedStdt><empWantedEndt>20261108</empWantedEndt>
+                  <empWantedHomepgDetail>https://example.com/jobs/1</empWantedHomepgDetail></dhsOpenEmpInfo>
+                </dhsOpenEmpInfoList>
+                """;
+        RawPosting posting = Work24Source.parseOpenList(xml).get(0);
+        assertEquals("open-183401", posting.externalId());
+        assertEquals("아이엠증권", posting.employer().name());
+        assertEquals("https://example.com/jobs/1", posting.url());
+        assertEquals(LocalDate.of(2026, 11, 8), posting.deadline().toLocalDate());
+    }
+
+    @Test
+    void 공채속보는_직종이나_모집_직무가_개발일_때만_본문을_돌려준다() {
+        String it = "<dhsOpenEmpInfoDetailRoot><empRecrList><empRecrListInfo><empRecrNm>IT</empRecrNm><jobCont>전산 시스템 개발</jobCont></empRecrListInfo></empRecrList></dhsOpenEmpInfoDetailRoot>";
+        String software = "<dhsOpenEmpInfoDetailRoot><empJobsList><empJobsListInfo><jobsCdKorNm>소프트웨어</jobsCdKorNm></empJobsListInfo></empJobsList></dhsOpenEmpInfoDetailRoot>";
+        String sales = "<dhsOpenEmpInfoDetailRoot><empRecrList><empRecrListInfo><empRecrNm>수출영업</empRecrNm><jobCont>해외 영업</jobCont></empRecrListInfo></empRecrList><empJobsList><empJobsListInfo><jobsCdKorNm>영업 기획</jobsCdKorNm></empJobsListInfo></empJobsList></dhsOpenEmpInfoDetailRoot>";
+        assertTrue(Work24Source.parseOpenDetail(it).contains("전산 시스템 개발"));
+        assertTrue(Work24Source.parseOpenDetail(software).contains("소프트웨어"));
+        assertEquals("", Work24Source.parseOpenDetail(sales));
+    }
+
+    @Test
     void 경력은_3년까지만_받는다() {
         assertFalse(Work24Source.tooSenior("신입"));
         assertFalse(Work24Source.tooSenior("관계없음"));
@@ -69,6 +95,7 @@ class Work24SourceTest {
     void 날짜_모양을_읽고_없으면_null이다() {
         assertEquals(LocalDate.of(2026, 1, 15), Work24Source.date("채용시까지 26-01-15").toLocalDate());
         assertEquals(LocalDate.of(2026, 1, 15), Work24Source.date("2026-01-15").toLocalDate());
+        assertEquals(LocalDate.of(2026, 11, 8), Work24Source.date("20261108").toLocalDate());
         assertNull(Work24Source.date("채용시까지"));
         assertNull(Work24Source.date(""));
     }
