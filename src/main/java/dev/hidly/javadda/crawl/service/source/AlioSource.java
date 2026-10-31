@@ -6,6 +6,7 @@ import dev.hidly.javadda.crawl.service.AlioProperties;
 import dev.hidly.javadda.crawl.service.CrawlException;
 import dev.hidly.javadda.crawl.service.CrawlHttp;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -19,10 +20,13 @@ import java.util.regex.Pattern;
  * 재정경제부 공공기관 채용정보 조회서비스(청년 일자리 올인원, opendata.alio.go.kr)예요. 조건을 주소에 담아 POST로 불러요. 진행 중인 공공기관 공고를 읽고, NCS 분류가 정보통신이거나 제목이 개발 직무인 공고만 골라요.
  * 기업은 이름으로 가려내서 고용24 공채속보로 들어온 같은 기관과 하나로 모여요.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AlioSource implements PostingSourceAdapter {
     private static final String API = "https://opendata.alio.go.kr/new/v1/recruit";
+    /** 공공데이터포털의 같은 자료예요. 공고는 똑같아서 섞지 않고, 위 주소가 실패할 때만 불러요. */
+    private static final String DATA_GO_KR_API = "https://apis.data.go.kr/1051000/recruitment";
     private static final String FALLBACK_URL = "https://job.alio.go.kr/recruit.do";
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 20;
@@ -39,13 +43,12 @@ public class AlioSource implements PostingSourceAdapter {
 
     @Override
     public List<RawPosting> list(CrawlSource source) {
-        if (properties.apiKey() == null || properties.apiKey().isBlank()) {
+        if (blank(properties.apiKey()) && blank(properties.dataGoKrApiKey())) {
             throw new CrawlException("ALIO_API_KEY가 없어요");
         }
         List<RawPosting> postings = new ArrayList<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
-            JsonNode body = http.postJson(API + "/list.do?serviceKey=" + key() + "&resultType=json&ongoingYn=Y&numOfRows=" + PAGE_SIZE + "&pageNo=" + page);
-            List<RawPosting> listed = parseList(body);
+            List<RawPosting> listed = parseList(call("list", "resultType=json&ongoingYn=Y&numOfRows=" + PAGE_SIZE + "&pageNo=" + page));
             postings.addAll(listed);
             if (listed.size() < PAGE_SIZE) {
                 break;
@@ -63,7 +66,7 @@ public class AlioSource implements PostingSourceAdapter {
     @Override
     public String detail(CrawlSource source, RawPosting posting) {
         try {
-            JsonNode body = http.postJson(API + "/detail.do?serviceKey=" + key() + "&resultType=json&sn=" + encode(posting.externalId()));
+            JsonNode body = call("detail", "resultType=json&sn=" + encode(posting.externalId()));
             StringBuilder text = new StringBuilder();
             collect(body.path("result"), text);
             return text.isEmpty() ? posting.detail() : text + "\n" + posting.detail();
@@ -115,9 +118,33 @@ public class AlioSource implements PostingSourceAdapter {
         }
     }
 
+    /** 청년 일자리 올인원을 먼저 부르고, 실패하거나 키가 없으면 공공데이터포털을 불러요. */
+    private JsonNode call(String operation, String query) {
+        if (blank(properties.apiKey())) {
+            return fromDataGoKr(operation, query);
+        }
+        try {
+            return http.postJson(API + "/" + operation + ".do?serviceKey=" + key(properties.apiKey()) + "&" + query);
+        } catch (CrawlException e) {
+            if (blank(properties.dataGoKrApiKey())) {
+                throw e;
+            }
+            log.warn("[call] 공공데이터포털로 다시 불러요: {}", e.getMessage());
+            return fromDataGoKr(operation, query);
+        }
+    }
+
+    private JsonNode fromDataGoKr(String operation, String query) {
+        return http.getJson(DATA_GO_KR_API + "/" + operation + "?serviceKey=" + key(properties.dataGoKrApiKey()) + "&" + query);
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
     /** 인코딩된 키를 넣어도 두 번 인코딩하지 않아요. */
-    private String key() {
-        String key = properties.apiKey().strip();
+    private static String key(String value) {
+        String key = value.strip();
         return key.contains("%") ? key : encode(key);
     }
 

@@ -58,6 +58,7 @@ crawl:
 
 alio:
   api-key: ${ALIO_API_KEY:}
+  data-go-kr-api-key: ${DATA_GO_KR_API_KEY:}
 
 work24:
   api-key: ${WORK24_API_KEY:}

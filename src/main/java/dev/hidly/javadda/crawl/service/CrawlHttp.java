@@ -30,7 +30,7 @@ public class CrawlHttp {
             "boards-api.greenhouse.io", "api-public.toss.im", "toss.im", "toss.tech",
             "careers.kakao.com", "tech.kakao.com", "career.woowahan.com", "techblog.woowahan.com",
             "recruit.navercorp.com", "d2.naver.com", "careers.linecorp.com", "techblog.lycorp.co.jp",
-            "career.greetinghr.com", "musinsacareers.com", "medium.com", "techblog.musinsa.com", "work24.go.kr", "opendata.alio.go.kr");
+            "career.greetinghr.com", "musinsacareers.com", "medium.com", "techblog.musinsa.com", "work24.go.kr", "opendata.alio.go.kr", "apis.data.go.kr");
 
     private final ObjectMapper objectMapper;
     private final HttpClient client = HttpClient.newBuilder()
