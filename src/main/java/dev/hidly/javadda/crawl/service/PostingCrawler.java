@@ -125,7 +125,7 @@ public class PostingCrawler {
             throw new CrawlException("모으는 방법이 없는 종류예요: " + source.getKind());
         }
         List<RawPosting> listed = adapter.list(source).stream()
-                .filter(raw -> raw.employer() != null && PostingExtractor.looksLikeDevPosting(raw.title()))
+                .filter(raw -> raw.employer() != null && adapter.candidate(raw))
                 .toList();
         Map<String, CrawledItem> seen = crawledItemRepository.findAllBySourceId(source.getId()).stream()
                 .collect(Collectors.toMap(CrawledItem::getExternalId, Function.identity(), (a, b) -> a));
@@ -136,10 +136,20 @@ public class PostingCrawler {
             if (seen.containsKey(raw.externalId()) || read >= work24.maxNewPostings()) {
                 continue;
             }
-            read++;
             pause();
-            String detail = adapter.detail(source, raw);
-            Optional<PostingExtractor.Extracted> extracted = postingExtractor.extract(raw.employer().name(), raw, detail, model);
+            String detail;
+            try {
+                detail = adapter.detail(source, raw);
+            } catch (RuntimeException e) {
+                log.warn("[crawlBoard] 공고 본문을 읽지 못함: {} {}", raw.externalId(), e.getMessage());
+                continue;
+            }
+            // 본문이 비어 있으면 개발 공고가 아니에요. AI를 쓰지 않고 읽은 것으로만 남겨요.
+            Optional<PostingExtractor.Extracted> extracted = Optional.empty();
+            if (detail != null && !detail.isBlank()) {
+                read++;
+                extracted = postingExtractor.extract(raw.employer().name(), raw, detail, model);
+            }
             String postingId = null;
             if (extracted.isPresent()) {
                 String companyId = companyService.ensureBoardCompany(raw.employer(), raw.url());

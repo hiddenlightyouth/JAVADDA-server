@@ -2,6 +2,7 @@ package dev.hidly.javadda.crawl.service.source;
 
 import dev.hidly.javadda.crawl.data.entity.CrawlSource;
 import dev.hidly.javadda.crawl.data.enums.CrawlKind;
+import dev.hidly.javadda.crawl.service.PostingExtractor;
 
 import java.util.List;
 
@@ -14,4 +15,9 @@ public interface PostingSourceAdapter {
 
     /** 공고 본문(글자)이에요. 목록에 본문이 있었으면 그대로 돌려줘요. */
     String detail(CrawlSource source, RawPosting posting);
+
+    /** 목록만 보고 본문을 읽어 볼 공고인지예요. 기본은 제목으로 골라요. */
+    default boolean candidate(RawPosting posting) {
+        return PostingExtractor.looksLikeDevPosting(posting.title());
+    }
 }
