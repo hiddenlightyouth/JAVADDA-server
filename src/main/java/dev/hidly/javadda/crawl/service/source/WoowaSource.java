@@ -11,12 +11,12 @@ import tools.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 우아한형제들 채용 API예요. 개발 직군(BA005001) 목록을 읽고, 본문은 공고마다 recruitContents예요. */
+/** 우아한형제들 채용 API예요. 모든 직군의 목록을 읽고, 본문은 공고마다 recruitContents예요. */
 @Component
 @RequiredArgsConstructor
 public class WoowaSource implements PostingSourceAdapter {
     private static final String API = "https://career.woowahan.com/w1/recruits";
-    private static final String LIST = API + "?category=jobGroupCodes%3ABA005001&recruitCampaignSeq=0&jobGroupCodes=BA005001&size=50&sort=updateDate%2Cdesc&page=";
+    private static final String LIST = API + "?recruitCampaignSeq=0&size=50&sort=updateDate%2Cdesc&page=";
     private static final int MAX_PAGES = 4;
 
     private final CrawlHttp http;

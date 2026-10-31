@@ -11,11 +11,11 @@ import tools.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 카카오 채용 API예요. 테크 직군 목록에 소개, 업무, 자격 요건이 같이 와서 본문을 따로 읽지 않아요. */
+/** 카카오 채용 API예요. 모든 직군의 목록에 소개, 업무, 자격 요건이 같이 와서 본문을 따로 읽지 않아요. */
 @Component
 @RequiredArgsConstructor
 public class KakaoSource implements PostingSourceAdapter {
-    private static final String LIST = "https://careers.kakao.com/public/api/job-list?part=TECHNOLOGY&company=KAKAO&page=";
+    private static final String LIST = "https://careers.kakao.com/public/api/job-list?company=KAKAO&page=";
     private static final int MAX_PAGES = 5;
 
     private final CrawlHttp http;

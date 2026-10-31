@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 네이버 채용 목록이에요. 10개씩 나눠 오고, Tech 분류만 써요. 본문은 공고 페이지(서버가 그린 HTML)에서 읽어요. */
+/** 네이버 채용 목록이에요. 10개씩 나눠 오고, 모든 분류를 써요. 본문은 공고 페이지(서버가 그린 HTML)에서 읽어요. */
 @Component
 @RequiredArgsConstructor
 public class NaverSource implements PostingSourceAdapter {
@@ -35,9 +35,6 @@ public class NaverSource implements PostingSourceAdapter {
                 break;
             }
             for (JsonNode job : list) {
-                if (!job.path("classCdNm").asString("").equalsIgnoreCase("Tech")) {
-                    continue;
-                }
                 String id = job.path("annoId").asString("");
                 postings.add(new RawPosting(
                         id,

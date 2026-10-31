@@ -73,16 +73,6 @@ class Work24SourceTest {
     }
 
     @Test
-    void 공채속보는_직종이나_모집_직무가_개발일_때만_본문을_돌려준다() {
-        String it = "<dhsOpenEmpInfoDetailRoot><empRecrList><empRecrListInfo><empRecrNm>IT</empRecrNm><jobCont>전산 시스템 개발</jobCont></empRecrListInfo></empRecrList></dhsOpenEmpInfoDetailRoot>";
-        String software = "<dhsOpenEmpInfoDetailRoot><empJobsList><empJobsListInfo><jobsCdKorNm>소프트웨어</jobsCdKorNm></empJobsListInfo></empJobsList></dhsOpenEmpInfoDetailRoot>";
-        String sales = "<dhsOpenEmpInfoDetailRoot><empRecrList><empRecrListInfo><empRecrNm>수출영업</empRecrNm><jobCont>해외 영업</jobCont></empRecrListInfo></empRecrList><empJobsList><empJobsListInfo><jobsCdKorNm>영업 기획</jobsCdKorNm></empJobsListInfo></empJobsList></dhsOpenEmpInfoDetailRoot>";
-        assertTrue(Work24Source.parseOpenDetail(it).contains("전산 시스템 개발"));
-        assertTrue(Work24Source.parseOpenDetail(software).contains("소프트웨어"));
-        assertEquals("", Work24Source.parseOpenDetail(sales));
-    }
-
-    @Test
     void 경력은_3년까지만_받는다() {
         assertFalse(Work24Source.tooSenior("신입"));
         assertFalse(Work24Source.tooSenior("관계없음"));

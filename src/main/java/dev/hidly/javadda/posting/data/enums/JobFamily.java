@@ -13,7 +13,9 @@ public enum JobFamily implements ApiEnum {
     FRONTEND("frontend"),
     MOBILE("mobile"),
     DATA("data"),
-    DEVOPS("devops");
+    DEVOPS("devops"),
+    /** 개발이 아닌 직무(기획, 디자인, 영업, 사무 등)예요. */
+    OTHER("other");
 
     @JsonValue
     private final String value;

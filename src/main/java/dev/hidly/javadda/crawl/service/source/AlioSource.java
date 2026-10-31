@@ -14,10 +14,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
- * 재정경제부 공공기관 채용정보 조회서비스(청년 일자리 올인원, opendata.alio.go.kr)예요. 조건을 주소에 담아 POST로 불러요. 진행 중인 공공기관 공고를 읽고, NCS 분류가 정보통신이거나 제목이 개발 직무인 공고만 골라요.
+ * 재정경제부 공공기관 채용정보 조회서비스(청년 일자리 올인원, opendata.alio.go.kr)예요. 조건을 주소에 담아 POST로 불러요. 진행 중인 공공기관 공고를 직무와 상관없이 다 읽어요.
  * 기업은 이름으로 가려내서 고용24 공채속보로 들어온 같은 기관과 하나로 모여요.
  */
 @Slf4j
@@ -30,8 +29,6 @@ public class AlioSource implements PostingSourceAdapter {
     private static final String FALLBACK_URL = "https://job.alio.go.kr/recruit.do";
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 20;
-    private static final Pattern DEV_NCS = Pattern.compile("정보통신");
-    private static final Pattern DEV_TITLE = Pattern.compile("(?i)전산|\\bIT\\b|\\bICT\\b|정보화|정보보안|정보보호|데이터|디지털|소프트웨어|\\bAI\\b|개발자");
 
     private final CrawlHttp http;
     private final AlioProperties properties;
@@ -55,12 +52,6 @@ public class AlioSource implements PostingSourceAdapter {
             }
         }
         return postings;
-    }
-
-    /** 목록의 NCS 분류와 제목으로 골라요. 공공기관 공고는 제목이 개발자라고 적히지 않아서 기본 제목 필터를 쓰지 않아요. */
-    @Override
-    public boolean candidate(RawPosting posting) {
-        return DEV_NCS.matcher(posting.detail()).find() || DEV_TITLE.matcher(posting.title()).find();
     }
 
     @Override

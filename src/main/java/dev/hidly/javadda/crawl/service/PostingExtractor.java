@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
 
 /**
  * 공고 원문을 서비스의 공고 모양(직군, 경력, 지역, 필수와 우대 역량, 소개, 마감)으로 정리해요.
- * AI가 읽고, 쓸 수 없으면 제목과 스킬 사전으로 어림해요. 신입과 주니어가 지원할 수 없는 공고(경력 3년 넘게)는 버려요.
+ * 직무는 가리지 않고, 개발이 아니면 직군을 other로 둬요. AI가 읽고, 쓸 수 없으면 제목과 스킬 사전으로 어림해요.
+ * 신입과 주니어가 지원할 수 없는 공고(경력 3년 넘게)와 해외 근무 공고는 버려요.
  */
 @Component
 @RequiredArgsConstructor
@@ -28,13 +29,12 @@ public class PostingExtractor {
     private static final int MAX_TEXT = 12_000;
     private static final int MAX_SKILLS = 8;
 
-    /** 개발 공고로 보이는 제목이에요. 이 제목만 AI로 읽어서 비용을 줄여요. */
-    public static final Pattern DEV_TITLE = Pattern.compile(
+    /** 개발 공고로 보이는 제목이에요. AI 없이 읽을 때 직군을 어림해요. */
+    private static final Pattern DEV_TITLE = Pattern.compile(
             "(?i)(engineer|developer|개발자|개발 엔지니어|소프트웨어|software|server|서버|backend|back-end|백엔드|frontend|front-end|프론트엔드|"
                     + "\\bios\\b|android|안드로이드|devops|\\bsre\\b|\\bml\\b|machine learning|머신러닝|인프라|infra|\\bqa\\b|programmer|프로그래머)");
     private static final Pattern NON_DEV_TITLE = Pattern.compile(
-            "(?i)(사업개발|사업 개발|부동산|설비|운영 담당|counsel|legal|변호사|designer|디자이너|marketing|마케팅|sales|영업|recruit|채용 담당|\\bhr\\b|인사|재무|회계|법무|변리사|상담|비서|"
-                    + "manager|매니저|lead|리드|head of|director|principal|staff)");
+            "(?i)(사업개발|사업 개발|부동산|설비|운영 담당|counsel|legal|변호사|designer|디자이너|marketing|마케팅|sales|영업|recruit|채용 담당|\\bhr\\b|인사|재무|회계|법무|변리사|상담|비서)");
     private static final Pattern YEARS = Pattern.compile("(\\d{1,2})\\s*년\\s*이상");
     /** 한국 근무지로 보는 지역 이름이에요. AI 없이 읽을 때 해외 공고를 걸러요. */
     private static final Pattern KOREA = Pattern.compile("(?i)(korea|seoul|bundang|pangyo|gwacheon|busan|한국|서울|경기|판교|분당|과천|부산|대전|제주)");
@@ -53,7 +53,7 @@ public class PostingExtractor {
                      List<String> preferred, String summary, String deadline) {
     }
 
-    public static boolean looksLikeDevPosting(String title) {
+    static boolean looksLikeDevPosting(String title) {
         return title != null && DEV_TITLE.matcher(title).find() && !NON_DEV_TITLE.matcher(title).find();
     }
 
@@ -82,9 +82,6 @@ public class PostingExtractor {
     }
 
     private Optional<Extracted> extractByRules(RawPosting raw, String text, SkillDictionary dictionary) {
-        if (!looksLikeDevPosting(raw.title())) {
-            return Optional.empty();
-        }
         if (raw.location() != null && !raw.location().isBlank() && !KOREA.matcher(raw.location()).find()) {
             return Optional.empty();
         }
@@ -139,7 +136,10 @@ public class PostingExtractor {
                 }
             }
         }
-        String lower = title == null ? "" : title.toLowerCase();
+        if (!looksLikeDevPosting(title)) {
+            return JobFamily.OTHER;
+        }
+        String lower = title.toLowerCase();
         if (lower.matches(".*(frontend|front-end|프론트|web\\s|웹 ).*")) {
             return JobFamily.FRONTEND;
         }

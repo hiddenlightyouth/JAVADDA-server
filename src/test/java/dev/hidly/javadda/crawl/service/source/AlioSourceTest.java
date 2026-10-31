@@ -8,13 +8,10 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AlioSourceTest {
     private final ObjectMapper mapper = new ObjectMapper();
-    private final AlioSource source = new AlioSource(null, null);
 
     private JsonNode body(String item) {
         return mapper.readTree("{\"resultCode\":200,\"resultMsg\":\"성공\",\"totalCount\":1,\"result\":[" + item + "]}");
@@ -29,19 +26,6 @@ class AlioSourceTest {
         assertEquals("123", posting.externalId());
         assertEquals("한국산업기술진흥원", posting.employer().name());
         assertEquals(LocalDate.of(2026, 11, 8), posting.deadline().toLocalDate());
-        assertTrue(source.candidate(posting));
-    }
-
-    @Test
-    void 정보통신이나_IT_제목이_아니면_고르지_않는다() {
-        RawPosting office = AlioSource.parseList(body("""
-                {"recrutPblntSn":1,"instNm":"기관","recrutPbancTtl":"일반 행정직 채용","ncsCdNmLst":"경영.회계.사무"}
-                """)).get(0);
-        RawPosting it = AlioSource.parseList(body("""
-                {"recrutPblntSn":2,"instNm":"기관","recrutPbancTtl":"전산직 채용","ncsCdNmLst":"경영.회계.사무"}
-                """)).get(0);
-        assertFalse(source.candidate(office));
-        assertTrue(source.candidate(it));
     }
 
     @Test
