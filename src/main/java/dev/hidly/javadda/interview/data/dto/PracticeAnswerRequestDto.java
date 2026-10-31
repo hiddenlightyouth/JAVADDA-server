@@ -12,8 +12,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class PracticeAnswerRequestDto {
-    /** 화면과 같이 10자가 넘어야 채점해요. */
+    /** 짧은 답도 채점해서 무엇이 빠졌는지 알려줘요. 비어 있으면 받지 않아요. */
     @NotBlank
-    @Size(min = 11, max = 5000)
+    @Size(max = 5000)
     private String answer;
 }

@@ -5,6 +5,7 @@ import dev.hidly.javadda.blog.service.BlogService;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.interview.data.dto.InterviewQuestionResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeAnswerRequestDto;
+import dev.hidly.javadda.interview.data.dto.PracticeAnswerResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeFeedbackResponseDto;
 import dev.hidly.javadda.interview.data.entity.InterviewQuestionSet;
 import dev.hidly.javadda.interview.data.entity.PracticeAnswer;
@@ -25,10 +26,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * 예상 질문과 면접 연습이에요. 질문은 리포트마다 한 번 만들어 저장하고(AI, 못 쓰면 규칙), 연습 답변은 그 질문의 아이디로 찾아 채점해요.
@@ -129,6 +133,23 @@ public class InterviewService {
         }
     }
 
+    /**
+     * 이 리포트에서 연습한 답변이에요. 최근 것부터이고, 질문마다 여러 번 답했으면 모두 담아요.
+     * 질문 글은 저장된 예상 질문에서 찾아 붙이고, 질문이 다시 만들어져 없어졌으면 비워 둬요.
+     */
+    @Transactional(readOnly = true)
+    public GlobalResponse<List<PracticeAnswerResponseDto>> getAnswers(String email, Long reportId) {
+        User user = authService.getUserEntity(email);
+        AnalysisReport report = reportService.getDoneReportEntity(user, reportId);
+        Map<String, String> questions = questionSetRepository.findByReportId(report.getId())
+                .map(set -> set.getQuestions().stream()
+                        .collect(Collectors.toMap(InterviewQuestionResponseDto::getId, InterviewQuestionResponseDto::getQuestion, (first, second) -> first)))
+                .orElse(Map.of());
+        return GlobalResponse.ok(practiceAnswerRepository.findAllByReportOrderByCreatedAtDescIdDesc(report).stream()
+                .map(answer -> PracticeAnswerResponseDto.of(answer, questions.getOrDefault(answer.getQuestionId(), "")))
+                .toList());
+    }
+
     public GlobalResponse<PracticeFeedbackResponseDto> submitAnswer(String email, Long reportId, String questionId,
                                                                     PracticeAnswerRequestDto practiceAnswerRequestDto, String aiModel,
                                                                     String progressId) {
@@ -164,6 +185,9 @@ public class InterviewService {
             }
             if (feedback.getRephrase().isEmpty()) {
                 feedback.setRephrase(rules.getRephrase());
+            }
+            if (feedback.getModelAnswer() == null || feedback.getModelAnswer().isBlank()) {
+                feedback.setModelAnswer(rules.getModelAnswer());
             }
         }
         practiceAnswerRepository.save(PracticeAnswer.builder()
