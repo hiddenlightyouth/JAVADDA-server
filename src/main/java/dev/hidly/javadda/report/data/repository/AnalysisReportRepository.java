@@ -23,5 +23,5 @@ public interface AnalysisReportRepository extends JpaRepository<AnalysisReport, 
     Optional<AnalysisReport> findFirstByUserAndPostingAndResumeIdAndStatusNot(User user, JobPosting posting, Long resumeId,
                                                                               ReportStatus status);
 
-    List<AnalysisReport> findAllByUserAndPosting(User user, JobPosting posting);
+    List<AnalysisReport> findAllByUserAndPostingAndResumeId(User user, JobPosting posting, Long resumeId);
 }
