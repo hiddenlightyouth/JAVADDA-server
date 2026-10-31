@@ -51,11 +51,22 @@ public class ReviewService {
 
     public GlobalResponse<DocumentReviewResponseDto> getReview(String email, Long reportId, String docType, String aiModel,
                                                                String progressId) {
+        return getReview(email, reportId, docType, aiModel, progressId, false);
+    }
+
+    /** 서류 검증을 다시 해요. 저장된 결과를 지우고 새로 만들어요. 재검증 버튼이 불러요. */
+    public GlobalResponse<DocumentReviewResponseDto> regenerateReview(String email, Long reportId, String docType, String aiModel,
+                                                                      String progressId) {
+        return getReview(email, reportId, docType, aiModel, progressId, true);
+    }
+
+    private GlobalResponse<DocumentReviewResponseDto> getReview(String email, Long reportId, String docType, String aiModel,
+                                                                String progressId, boolean fresh) {
         DocType type = ApiEnum.from(DocType.class, docType);
         Optional<AiService.AiModel> model = aiService.resolve(aiModel);
         Progress progress = progressService.forRequest(email, progressId);
         try {
-            DocumentReviewResponseDto review = review(email, reportId, type, model, progress);
+            DocumentReviewResponseDto review = review(email, reportId, type, model, progress, fresh);
             progress.complete();
             return GlobalResponse.ok(review);
         } catch (RuntimeException e) {
@@ -65,13 +76,17 @@ public class ReviewService {
     }
 
     private DocumentReviewResponseDto review(String email, Long reportId, DocType type, Optional<AiService.AiModel> model,
-                                             Progress progress) {
+                                             Progress progress, boolean fresh) {
         progress.stage("preparing", 0, 8);
         User user = authService.getUserEntity(email);
         AnalysisReport report = reportService.getDoneReportEntity(user, reportId);
 
         Optional<DocumentReview> cached = documentReviewRepository.findByReportIdAndDocType(report.getId(), type);
-        if (cached.isPresent()) {
+        if (cached.isPresent() && fresh) {
+            // 다시 검증하면 저장된 결과를 지우고 새로 만들어요.
+            documentReviewRepository.delete(cached.get());
+            documentReviewRepository.flush();
+        } else if (cached.isPresent()) {
             return cached.get().getContent();
         }
 
@@ -90,7 +105,7 @@ public class ReviewService {
             if (flights.isRunning(reportId + ":" + type.name()) || documentReviewRepository.findByReportIdAndDocType(reportId, type).isPresent()) {
                 return;
             }
-            review(email, reportId, type, model, Progress.none());
+            review(email, reportId, type, model, Progress.none(), false);
         } catch (RuntimeException e) {
             log.warn("[prefetch] 서류 검증을 미리 만들지 못함: {} {} {}", reportId, type, e.getMessage());
         }

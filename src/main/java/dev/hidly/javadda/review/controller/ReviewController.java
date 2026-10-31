@@ -7,6 +7,7 @@ import dev.hidly.javadda.review.service.ReviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,5 +28,13 @@ public class ReviewController {
                                                                @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
                                                                @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
         return reviewService.getReview(SecurityUtil.getUsername(), reportId, docType, aiModel, progressId);
+    }
+
+    @PostMapping("/{docType}/regenerate")
+    @Operation(summary = "서류 검증 다시 하기 (저장된 결과를 지우고 새로 만들어요)")
+    public GlobalResponse<DocumentReviewResponseDto> regenerateReview(@PathVariable Long reportId, @PathVariable String docType,
+                                                                      @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                                      @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return reviewService.regenerateReview(SecurityUtil.getUsername(), reportId, docType, aiModel, progressId);
     }
 }

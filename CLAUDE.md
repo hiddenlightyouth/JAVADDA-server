@@ -165,6 +165,7 @@ CREATE TABLE login_history (
 | `POST /reports/{id}/rerun` | 지금의 대표 이력서로 다시 진단(202) |
 | `DELETE /reports/{id}` | 리포트 지우기 |
 | `GET /reports/{id}/reviews/{docType}` | 서류 검증. docType은 coverLetter, resume, portfolio |
+| `POST /reports/{id}/reviews/{docType}/regenerate` | 서류 검증 다시 하기. 저장된 결과를 지우고 새로 만들어요(재검증 버튼) |
 | `GET /reports/{id}/questions` | 예상 질문(확률 순서) |
 | `POST /reports/{id}/questions/regenerate` | 예상 질문 새로 뽑기. 저장된 질문을 지우고, 예전 질문 글을 AI 입력(`avoidQuestions`)으로 넘겨 겹치지 않게 다시 만들어요. 새 질문 아이디는 뒤에 회차(`q-1-k3x9`)를 붙여 예전 답변과 섞이지 않고, 지난 답변은 그대로 둬요 |
 | `POST /reports/{id}/questions/{questionId}/answers` `{ answer }` | 연습 답변 채점. 비어 있지 않으면 짧아도 채점해요 |
