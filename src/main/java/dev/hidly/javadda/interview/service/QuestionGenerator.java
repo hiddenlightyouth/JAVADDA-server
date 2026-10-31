@@ -154,6 +154,7 @@ public class QuestionGenerator {
                             List.of("격리 방식의 차이를 말해요", "헬스 체크와 재시작 정책을 말해요"),
                             "배포 중 장애가 나면 어떻게 되돌리나요?", 0.6),
                     https);
+            case OTHER -> List.of();
         };
     }
 

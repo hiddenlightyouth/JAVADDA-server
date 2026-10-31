@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 라인 채용 사이트(Gatsby)의 page-data예요. LINE Plus의 Engineering 공고만 쓰고, 본문은 공고마다 page-data에서 읽어요. */
+/** 라인 채용 사이트(Gatsby)의 page-data예요. LINE Plus의 공고를 직군과 상관없이 쓰고, 본문은 공고마다 page-data에서 읽어요. */
 @Component
 @RequiredArgsConstructor
 public class LineSource implements PostingSourceAdapter {
@@ -30,7 +30,7 @@ public class LineSource implements PostingSourceAdapter {
         List<RawPosting> postings = new ArrayList<>();
         for (JsonNode edge : edges) {
             JsonNode job = edge.path("node");
-            if (!has(job.path("companies"), "LINE Plus") || !has(job.path("job_unit"), "Engineering")) {
+            if (!has(job.path("companies"), "LINE Plus")) {
                 continue;
             }
             String id = job.path("strapiId").asString("");

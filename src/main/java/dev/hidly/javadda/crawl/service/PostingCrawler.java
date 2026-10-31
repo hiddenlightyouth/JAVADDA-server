@@ -25,7 +25,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 회사 채용 페이지에서 공고를 모아요. 개발 공고로 보이는 제목만, 처음 보는 공고만 본문을 읽어 AI로 정리하고,
+ * 회사 채용 페이지에서 공고를 모아요. 직무와 상관없이 처음 보는 공고만 본문을 읽어 AI로 정리하고,
  * 채용 페이지에서 내려간 공고는 닫아요. 한 번에 새로 읽는 공고 수는 crawl.max-new-postings-per-source로 묶어요.
  */
 @Slf4j
@@ -59,7 +59,6 @@ public class PostingCrawler {
         }
         List<RawPosting> listed = adapter.list(source).stream()
                 .filter(raw -> raw.externalId() != null && !raw.externalId().isBlank())
-                .filter(raw -> PostingExtractor.looksLikeDevPosting(raw.title()))
                 .toList();
         Map<String, CrawledItem> seen = crawledItemRepository.findAllBySourceId(source.getId()).stream()
                 .collect(Collectors.toMap(CrawledItem::getExternalId, Function.identity(), (a, b) -> a));
@@ -154,7 +153,7 @@ public class PostingCrawler {
                 log.warn("[crawlBoard] 공고 본문을 읽지 못함: {} {}", raw.externalId(), e.getMessage());
                 continue;
             }
-            // 본문이 비어 있으면 개발 공고가 아니에요. AI를 쓰지 않고 읽은 것으로만 남겨요.
+            // 본문이 비어 있으면 정리할 내용이 없어요. AI를 쓰지 않고 읽은 것으로만 남겨요.
             Optional<PostingExtractor.Extracted> extracted = Optional.empty();
             if (detail != null && !detail.isBlank()) {
                 read++;
