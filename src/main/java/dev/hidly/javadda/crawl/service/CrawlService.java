@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 @RequiredArgsConstructor
 public class CrawlService {
-    public enum Target { ALL, POSTINGS, BLOGS }
+    public enum Target { ALL, POSTINGS, BLOGS, COMPANIES }
 
     private final CrawlSourceRepository crawlSourceRepository;
     private final CompanyService companyService;
@@ -36,6 +36,7 @@ public class CrawlService {
     private final BlogCrawler blogCrawler;
     private final PostingService postingService;
     private final AiService aiService;
+    private final CompanyClassifier companyClassifier;
     private final CrawlProperties properties;
     private final ThreadPoolTaskExecutor taskExecutor;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -72,7 +73,7 @@ public class CrawlService {
             boolean collected = false;
             for (CrawlSource source : crawlSourceRepository.findAllByEnabledTrueOrderByIdAsc()) {
                 boolean blog = source.getKind().isBlog();
-                if ((target == Target.POSTINGS && blog) || (target == Target.BLOGS && !blog)) {
+                if (target == Target.COMPANIES || (target == Target.POSTINGS && blog) || (target == Target.BLOGS && !blog)) {
                     continue;
                 }
                 collected |= runSource(source, model) && !blog;
@@ -82,6 +83,9 @@ public class CrawlService {
                 if (closed > 0) {
                     log.info("[run] 실제 공고가 모여 보기 공고 {}개를 닫았어요", closed);
                 }
+            }
+            if (target != Target.BLOGS) {
+                companyClassifier.classifyMissing(model);
             }
             log.info("[run] 모으기 끝: {}", target);
         } finally {
