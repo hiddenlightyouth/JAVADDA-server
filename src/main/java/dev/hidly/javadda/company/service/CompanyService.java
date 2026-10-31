@@ -5,8 +5,11 @@ import dev.hidly.javadda.company.data.dto.CompanyResponseDto;
 import dev.hidly.javadda.company.data.entity.Company;
 import dev.hidly.javadda.company.data.repository.CompanyRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import dev.hidly.javadda.company.data.enums.CompanyCategory;
 import dev.hidly.javadda.crawl.service.source.RawPosting;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,7 +19,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CompanyService {
@@ -47,7 +52,7 @@ public class CompanyService {
                 .id(id)
                 .name(trim(name, 255))
                 .initial(name.isEmpty() ? "?" : name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase())
-                .industry(employer.industry() == null || employer.industry().isBlank() ? "기업" : trim(employer.industry(), 255))
+                .industry(trim(boardIndustry(name, employer.industry()), 255))
                 .site(trim(site == null ? "" : site, 500))
                 .displayOrder(Company.BOARD_ORDER)
                 .build());
@@ -61,6 +66,49 @@ public class CompanyService {
             return "w24-" + HexFormat.of().formatHex(hash, 0, 8);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /** 고용24가 업종 자리에 보내는 공공 기업의 규모예요. */
+    private static final List<String> PUBLIC_SIZES = List.of("공공기관", "공기업");
+    private static final Pattern HOSPITAL = Pattern.compile("병원|의료원");
+    private static final Pattern SCHOOL = Pattern.compile("대학교|학교법인");
+
+    /**
+     * 고용24 기업의 업종이에요. 비어 있으면 기업이에요.
+     * 고용24는 국립대 병원과 대학도 공공기관으로 보내는데, 흔히 공공기관으로 여기지 않는 곳이라 병원과 대학으로 바꿔 둬요.
+     * 연구원, 공단, 공사는 그대로 공공기관이에요.
+     */
+    static String boardIndustry(String name, String industry) {
+        if (industry == null || industry.isBlank()) {
+            return "기업";
+        }
+        String value = industry.strip();
+        if (PUBLIC_SIZES.contains(value) && name != null) {
+            if (HOSPITAL.matcher(name).find()) {
+                return "병원";
+            }
+            if (SCHOOL.matcher(name).find()) {
+                return "대학";
+            }
+        }
+        return value;
+    }
+
+    /** 병원과 대학을 나누기 전에 공공기관으로 저장한 기업을 서버를 켤 때 한 번 고쳐요. 고칠 것이 없으면 아무것도 하지 않아요. */
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void relabelInstitutions() {
+        int changed = 0;
+        for (Company company : companyRepository.findAllByIndustryIn(PUBLIC_SIZES)) {
+            String industry = boardIndustry(company.getName(), company.getIndustry());
+            if (!industry.equals(company.getIndustry())) {
+                company.setIndustry(industry);
+                changed++;
+            }
+        }
+        if (changed > 0) {
+            log.info("[relabelInstitutions] 기업 {}곳의 업종을 병원이나 대학으로 고쳤어요", changed);
         }
     }
 

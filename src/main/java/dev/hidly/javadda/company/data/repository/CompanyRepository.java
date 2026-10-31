@@ -9,4 +9,6 @@ public interface CompanyRepository extends JpaRepository<Company, String> {
     List<Company> findAllByOrderByDisplayOrderAsc();
 
     List<Company> findTop50ByCategoryIsNullOrderByDisplayOrderAsc();
+
+    List<Company> findAllByIndustryIn(List<String> industries);
 }
