@@ -61,7 +61,7 @@ public class ReportService {
 
     /**
      * 공고를 진단해요. 같은 공고를 같은 서류로 이미 진단했으면 그 리포트를 돌려주고, 아니면 pending 리포트를 만들어요.
-     * 같은 공고의 예전 리포트는 새 리포트가 대신해요.
+     * 같은 공고를 같은 서류로 만든 예전 리포트(만들지 못한 것)는 새 리포트가 대신하고, 다른 서류로 만든 리포트는 그대로 둬요.
      */
     @Transactional
     public GlobalResponse<ReportResponseDto> createReport(String email, ReportRequestDto reportRequestDto, String aiModel) {
@@ -83,7 +83,7 @@ public class ReportService {
         return GlobalResponse.ok(ReportResponseDto.from(report));
     }
 
-    /** 같은 공고를 지금의 대표 이력서로 다시 진단해요. 대표가 없으면 그 리포트를 만든 서류로 해요. */
+    /** 같은 공고를 지금의 대표 이력서로 다시 진단해요. 대표가 없으면 그 리포트를 만든 서류로 해요. 다시 진단한 리포트는 새 리포트가 대신해요. */
     @Transactional
     public GlobalResponse<ReportResponseDto> rerunReport(String email, Long id, String aiModel) {
         String model = aiService.resolve(aiModel).map(AiService.AiModel::id).orElse(null);
@@ -96,11 +96,12 @@ public class ReportService {
             throw new ResumeSkillsEmptyException();
         }
 
+        analysisReportRepository.delete(previous);
         return GlobalResponse.ok(ReportResponseDto.from(startReport(user, previous.getPosting(), resume, model)));
     }
 
     private AnalysisReport startReport(User user, JobPosting posting, Resume resume, String aiModel) {
-        analysisReportRepository.deleteAll(analysisReportRepository.findAllByUserAndPosting(user, posting));
+        analysisReportRepository.deleteAll(analysisReportRepository.findAllByUserAndPostingAndResumeId(user, posting, resume.getId()));
 
         AnalysisReport report = analysisReportRepository.save(
                 AnalysisReport.builder()
