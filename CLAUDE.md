@@ -195,9 +195,11 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 - 공고 아이디는 `기업아이디-채용페이지아이디`(`toss-6576715003`)예요. 모은 공고는 `origin`이 CRAWL이고, 채용 페이지 목록에서 사라지면 `closed_at`을 적어 목록(`GET /postings`)에서 빼요. 다시 나타나면 열어요. 공고 목록을 하나라도 받으면 시드 공고(SEED)는 모두 닫아요. 시드 공고의 원문 주소는 회사 채용 첫 화면이라 "원문 보기"가 대표 사이트로 가서, 실제 공고와 섞지 않아요. 닫힌 공고도 리포트에서는 그대로 열려요. 목록을 하나도 못 받은 날은 사이트가 바뀌었을 수 있어서 아무것도 닫지 않아요.
 - 블로그 흐름(`BlogCrawler`): 피드에서 처음 보는 글만 블로그마다 `crawl.max-new-posts-per-blog`(기본 5)개까지 AI가 요약하고 주제(14개 중 셋까지)와 기술을 붙여요. 새 글이 있으면 최근 글 15개로 요즘 고민 분석(headline, analysis, concerns, interview)을 다시 써요. AI가 없으면 본문 앞 두 문장과 낱말로 어림한 주제, 스킬 사전의 기술을 넣고 분석은 그대로 둬요. 글 아이디는 `post-` + 원문 주소 해시예요.
 - 안전: https만, 정해 둔 도메인(`CrawlHttp.ALLOWED_HOSTS`)과 하위 도메인으로만 요청하고, 리다이렉트한 곳도 다시 확인해요. 피드는 DOCTYPE과 외부 엔티티를 막고 읽어요(XXE). 같은 사이트에는 `crawl.request-delay-ms`(기본 500ms) 간격으로 요청해요.
-- 고용24(`Work24Source`, `PostingCrawler.crawlBoard`): 중소기업까지 여러 기업의 공고가 모인 출처예요. `WORK24_API_KEY`가 있어야 돌고, 없으면 `lastError`에 남기고 넘어가요. 낱말(`WORK24_KEYWORDS`)마다 최신 공고를 100개씩 `WORK24_PAGES`쪽 읽어 합치고, 제목으로 개발 공고만 고르고, 최소 경력이 3년을 넘는 공고는 AI에 보내기 전에 버려요. 처음 보는 공고를 한 번에 `WORK24_MAX_POSTINGS`(기본 100)개까지 AI로 정리해요. 본문 API는 응답 글자만 통째로 읽고, 실패하면 목록 내용으로 정리해요. 기업은 공고를 올릴 때 `CompanyService.ensureBoardCompany`가 만들어요. 아이디는 사업자등록번호를 드러내지 않게 해시(`w24-...`)로 만들고, 순서는 `Company.BOARD_ORDER`(1000)라 응답의 `featured`가 false예요. 프론트엔드는 이 기업을 기업 버튼 줄에 보여주지 않아요. 공고의 `source`는 worknet이에요. 목록을 다 읽지 않아서 목록에 없다고 닫지 않고, 마감이 지났거나 마감일 없이 `WORK24_MAX_OPEN_DAYS`(기본 60일)가 지나면 닫아요(`closeExpiredBoardPostings`). 인증키가 URL에 들어가서 `CrawlHttp.masked`로 오류 기록과 로그에서 가려요.
-- 운영 DB는 `ddl-auto: validate`라서 배포 전에 `crawl_source.kind`에 값을 더해야 해요. 안 하면 출처를 넣다가 서버가 뜨지 않을 수 있어요.
-  `ALTER TABLE crawl_source MODIFY kind ENUM('BLOG_RSS','GREENHOUSE','GREETING','KAKAO','LINE','NAVER','TOSS','WOOWA','WORK24') NOT NULL;`
+- 고용24(`Work24Source`, `PostingCrawler.crawlBoard`): 여러 기업의 공고가 모인 출처예요. `WORK24_API_KEY`가 있어야 돌고, 없으면 `lastError`에 남기고 넘어가요. 일반 채용정보(210L01)는 기업회원 키만 받아요. 개인회원 키면 고용24가 "개인회원은 사용할 수 없는" 오류를 돌려주고, 그때 공채속보(210L21, 상세 210D21)를 읽어요. 키를 바꾸면 저절로 일반 채용정보로 넘어가요. 공채속보는 중견기업과 공공기관 공고 400건 안쪽이 전부 오고 제목이 뭉뚱그려져서, 상세의 직종(소프트웨어 등)과 모집 직무로 개발 공고를 고르고 나머지는 AI 없이 버려요. 일반 채용정보는 낱말(`WORK24_KEYWORDS`)마다 최신 공고를 100개씩 `WORK24_PAGES`쪽 읽어 합치고, 제목으로 개발 공고만 고르고, 최소 경력이 3년을 넘는 공고는 AI에 보내기 전에 버려요. 처음 보는 공고를 한 번에 `WORK24_MAX_POSTINGS`(기본 100)개까지 AI로 정리해요. 본문 API는 응답 글자만 통째로 읽고, 실패하면 목록 내용으로 정리해요. 기업은 공고를 올릴 때 `CompanyService.ensureBoardCompany`가 만들어요. 아이디는 사업자등록번호를 드러내지 않게 해시(`w24-...`)로 만들고, 순서는 `Company.BOARD_ORDER`(1000)라 응답의 `featured`가 false예요. 프론트엔드는 이 기업을 기업 버튼 줄에 보여주지 않아요. 고용24 공고의 `source`는 worknet이에요. 목록을 다 읽지 않아서 목록에 없다고 닫지 않고, 마감이 지났거나 마감일 없이 `WORK24_MAX_OPEN_DAYS`(기본 60일)가 지나면 닫아요(`closeExpiredBoardPostings`). 인증키가 URL에 들어가서 `CrawlHttp.masked`로 오류 기록과 로그에서 가려요.
+- 공공기관(`AlioSource`): 재정경제부 공공기관 채용정보 조회서비스(청년 일자리 올인원, `opendata.alio.go.kr/new/v1/recruit`)예요. `ALIO_API_KEY`가 있어야 돌아요. 공공데이터포털 키는 받지 않아요. 안내에 적힌 `/v1/...` 주소는 첫 화면으로 돌려보내서 `/new/v1/...`을 불러요. 조건은 주소에 담고 POST로 부르며, `Content-Type: application/json`이 없으면 406이에요(`CrawlHttp.postJson`). 진행 중인 공고에서 NCS 분류가 정보통신이거나 제목이 IT 직무인 공고만 골라요. 공고의 `source`는 public이고, 나머지 흐름은 고용24와 같아요. 공공기관은 공채속보에도 있어서, 기업은 이름으로 가려내고 같은 기관에 같은 제목의 열린 공고가 있으면 AI 없이 건너뛰어요.
+- 운영 DB는 `ddl-auto: validate`라서 배포 전에 enum 컬럼에 값을 더해야 해요. 안 하면 출처를 넣다가 서버가 뜨지 않을 수 있어요.
+  `ALTER TABLE crawl_source MODIFY kind ENUM('ALIO','BLOG_RSS','GREENHOUSE','GREETING','KAKAO','LINE','NAVER','TOSS','WOOWA','WORK24') NOT NULL;`
+  `ALTER TABLE job_posting MODIFY source ENUM('COMPANY','PUBLIC','WORKNET') NOT NULL;`
 - 채용 페이지의 모양이 바뀌면 그 회사의 `source/*Source`만 고쳐요. 새 회사는 구현을 더하거나(같은 Greenhouse, 그리팅이면 시드에 한 줄) `crawl_source`에 줄을 더해요.
 
 ## 진단 흐름과 계산 규칙
@@ -250,6 +252,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 | `AI_TIMEOUT_SECONDS` (선택) | AI 호출(스트림 전체) 시간 제한. 기본 180 |
 | `CRAWL_ENABLED`, `CRAWL_CRON`, `CRAWL_ON_STARTUP` (선택) | 모으기 켜기(기본 true), 시각(기본 `0 0 4 * * *`), 띄울 때 한 번 모으기(기본 false) |
 | `WORK24_API_KEY` (선택) | 고용24 채용정보 Open API 인증키. 없으면 고용24 공고를 모으지 않아요 |
+| `ALIO_API_KEY` (선택) | 청년 일자리 올인원(opendata.alio.go.kr)의 공공기관 채용정보 인증키. 없으면 공공기관 공고를 모으지 않아요 |
 | `WORK24_KEYWORDS`, `WORK24_PAGES`, `WORK24_MAX_POSTINGS`, `WORK24_MAX_OPEN_DAYS` (선택) | 찾을 낱말(개발자,프로그래머,백엔드,프론트엔드), 낱말마다 읽을 쪽(3), 한 번에 새로 읽을 공고 수(100), 마감일 없는 공고를 닫는 날(60) |
 | `CRAWL_MAX_POSTINGS`, `CRAWL_MAX_POSTS`, `CRAWL_DELAY_MS` (선택) | 한 번에 새로 읽을 공고 수(20), 블로그 글 수(5), 요청 간격(500) |
 
@@ -292,7 +295,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - 처음 띄울 때 시드 자료 넣기
 - AI(OpenAI, Claude)로 이력서 읽기, 리포트 글, 서류 검증, 예상 질문, 연습 채점. 요청마다 모델 고르기, AI를 못 쓰면 규칙 계산, 호출 기록
 - AI 작업 진행률(단계와 퍼센트, 스트림으로 받은 글자 수 기준)
-- 고용24 Open API로 중소기업 공고 모으기
+- 고용24 Open API(공채속보, 기업회원 키면 일반 채용정보)와 공공기관 채용정보 API로 공고 모으기
 - 회사 채용 페이지 9곳의 공고와 기술 블로그 10곳의 글 모으기(매일, 관리자가 바로)
 
 ## 남은 작업

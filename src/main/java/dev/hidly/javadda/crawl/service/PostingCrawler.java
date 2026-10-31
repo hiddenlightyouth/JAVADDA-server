@@ -5,6 +5,7 @@ import dev.hidly.javadda.company.data.entity.Company;
 import dev.hidly.javadda.company.service.CompanyService;
 import dev.hidly.javadda.crawl.data.entity.CrawlSource;
 import dev.hidly.javadda.crawl.data.entity.CrawledItem;
+import dev.hidly.javadda.crawl.data.enums.CrawlKind;
 import dev.hidly.javadda.crawl.data.repository.CrawledItemRepository;
 import dev.hidly.javadda.crawl.service.source.PostingSourceAdapter;
 import dev.hidly.javadda.crawl.service.source.RawPosting;
@@ -130,10 +131,19 @@ public class PostingCrawler {
         Map<String, CrawledItem> seen = crawledItemRepository.findAllBySourceId(source.getId()).stream()
                 .collect(Collectors.toMap(CrawledItem::getExternalId, Function.identity(), (a, b) -> a));
 
+        boolean alio = source.getKind() == CrawlKind.ALIO;
+        PostingSource boardSource = alio ? PostingSource.PUBLIC : PostingSource.WORKNET;
+        String idPrefix = alio ? "alio" : "w24";
         int added = 0;
         int read = 0;
         for (RawPosting raw : listed) {
             if (seen.containsKey(raw.externalId()) || read >= work24.maxNewPostings()) {
+                continue;
+            }
+            // 공공기관 공고는 공채속보와 겹쳐요. 같은 기관의 같은 제목이 이미 열려 있으면 AI를 쓰지 않고 넘겨요.
+            if (postingService.hasOpenPosting(CompanyService.boardCompanyId(raw.employer()), raw.title())) {
+                crawledItemRepository.save(CrawledItem.builder().sourceId(source.getId()).externalId(raw.externalId())
+                        .seenAt(LocalDateTime.now()).build());
                 continue;
             }
             pause();
@@ -153,8 +163,8 @@ public class PostingCrawler {
             String postingId = null;
             if (extracted.isPresent()) {
                 String companyId = companyService.ensureBoardCompany(raw.employer(), raw.url());
-                postingId = postingIdOf("w24", raw.externalId());
-                postingService.saveCrawledPosting(toPosting(postingId, raw, extracted.get(), PostingSource.WORKNET), companyId);
+                postingId = postingIdOf(idPrefix, raw.externalId());
+                postingService.saveCrawledPosting(toPosting(postingId, raw, extracted.get(), boardSource), companyId);
                 added++;
             }
             crawledItemRepository.save(CrawledItem.builder()

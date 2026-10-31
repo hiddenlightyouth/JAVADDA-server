@@ -10,7 +10,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum PostingSource implements ApiEnum {
     WORKNET("worknet"),
-    COMPANY("company");
+    COMPANY("company"),
+    PUBLIC("public");
 
     @JsonValue
     private final String value;

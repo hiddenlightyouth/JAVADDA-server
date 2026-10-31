@@ -224,13 +224,18 @@ public class SeedDataLoader implements ApplicationRunner {
         log.info("[seedBlogs] 기술 블로그 {}곳 등록", seeds.size());
     }
 
+    private void ensureBoardSource(CrawlKind kind, String name) {
+        if (!crawlSourceRepository.existsByKind(kind)) {
+            crawlSourceRepository.save(CrawlSource.builder().companyId(name).kind(kind).enabled(true).build());
+            log.info("[seedCrawlSources] 출처 등록: {}", kind);
+        }
+    }
+
     private void seedCrawlSources() {
         if (crawlSourceRepository.count() > 0) {
-            // 이미 시드를 넣은 DB에도 고용24 출처는 더해요.
-            if (!crawlSourceRepository.existsByKind(CrawlKind.WORK24)) {
-                crawlSourceRepository.save(CrawlSource.builder().companyId("work24").kind(CrawlKind.WORK24).enabled(true).build());
-                log.info("[seedCrawlSources] 고용24 출처 등록");
-            }
+            // 이미 시드를 넣은 DB에도 여러 기업이 모인 출처는 더해요.
+            ensureBoardSource(CrawlKind.WORK24, "work24");
+            ensureBoardSource(CrawlKind.ALIO, "alio");
             return;
         }
         List<CrawlSourceSeed> seeds = read("crawl-sources.json", new TypeReference<>() {});

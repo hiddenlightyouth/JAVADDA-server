@@ -56,6 +56,9 @@ crawl:
   max-new-posts-per-blog: ${CRAWL_MAX_POSTS:5}
   request-delay-ms: ${CRAWL_DELAY_MS:500}
 
+alio:
+  api-key: ${ALIO_API_KEY:}
+
 work24:
   api-key: ${WORK24_API_KEY:}
   keywords: ${WORK24_KEYWORDS:개발자,프로그래머,백엔드,프론트엔드}
