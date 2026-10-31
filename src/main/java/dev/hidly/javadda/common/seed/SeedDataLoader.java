@@ -39,6 +39,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -113,32 +114,37 @@ public class SeedDataLoader implements ApplicationRunner {
         }
     }
 
+    private static Company companyOf(CompanySeed seed, int order) {
+        return Company.builder()
+                .id(seed.id())
+                .name(seed.name())
+                .initial(seed.initial())
+                .logo(seed.logo())
+                .industry(seed.industry())
+                .site(seed.site())
+                .techBlog(seed.techBlog())
+                .category(CompanyCategory.from(seed.category()))
+                .displayOrder(order)
+                .build();
+    }
+
     private void seedCompanies() {
         List<CompanySeed> seeds = read("companies.json", new TypeReference<>() {});
         if (companyRepository.count() > 0) {
-            // 이미 시드를 넣은 DB의 기업에도 분류를 채워요. 고쳐 둔 분류는 건드리지 않아요.
-            for (CompanySeed seed : seeds) {
-                companyRepository.findById(seed.id()).filter(company -> company.getCategory() == null).ifPresent(company -> {
-                    company.setCategory(CompanyCategory.from(seed.category()));
-                    companyRepository.save(company);
-                });
+            // 이미 시드를 넣은 DB에도 새로 더한 기업은 넣고, 기업의 빈 분류는 채워요. 고쳐 둔 분류는 건드리지 않아요.
+            for (int index = 0; index < seeds.size(); index++) {
+                CompanySeed seed = seeds.get(index);
+                Optional<Company> found = companyRepository.findById(seed.id());
+                if (found.isEmpty()) {
+                    companyRepository.save(companyOf(seed, index));
+                } else if (found.get().getCategory() == null) {
+                    found.get().setCategory(CompanyCategory.from(seed.category()));
+                    companyRepository.save(found.get());
+                }
             }
             return;
         }
-        companyRepository.saveAll(IntStream.range(0, seeds.size()).mapToObj(index -> {
-            CompanySeed seed = seeds.get(index);
-            return Company.builder()
-                    .id(seed.id())
-                    .name(seed.name())
-                    .initial(seed.initial())
-                    .logo(seed.logo())
-                    .industry(seed.industry())
-                    .site(seed.site())
-                    .techBlog(seed.techBlog())
-                    .category(CompanyCategory.from(seed.category()))
-                    .displayOrder(index)
-                    .build();
-        }).toList());
+        companyRepository.saveAll(IntStream.range(0, seeds.size()).mapToObj(index -> companyOf(seeds.get(index), index)).toList());
         log.info("[seedCompanies] 기업 {}곳 등록", seeds.size());
     }
 
@@ -233,28 +239,30 @@ public class SeedDataLoader implements ApplicationRunner {
         log.info("[seedBlogs] 기술 블로그 {}곳 등록", seeds.size());
     }
 
-    private void ensureBoardSource(CrawlKind kind, String name) {
-        if (!crawlSourceRepository.existsByKind(kind)) {
-            crawlSourceRepository.save(CrawlSource.builder().companyId(name).kind(kind).enabled(true).build());
-            log.info("[seedCrawlSources] 출처 등록: {}", kind);
-        }
-    }
-
-    private void seedCrawlSources() {
-        if (crawlSourceRepository.count() > 0) {
-            // 이미 시드를 넣은 DB에도 여러 기업이 모인 출처는 더해요.
-            ensureBoardSource(CrawlKind.WORK24, "work24");
-            ensureBoardSource(CrawlKind.ALIO, "alio");
-            return;
-        }
-        List<CrawlSourceSeed> seeds = read("crawl-sources.json", new TypeReference<>() {});
-        crawlSourceRepository.saveAll(seeds.stream().map(seed -> CrawlSource.builder()
+    private static CrawlSource sourceOf(CrawlSourceSeed seed) {
+        return CrawlSource.builder()
                 .companyId(seed.companyId())
                 .kind(CrawlKind.valueOf(seed.kind()))
                 .target(seed.target() == null || seed.target().isBlank() ? null : seed.target())
                 .label(seed.label() == null || seed.label().isBlank() ? null : seed.label())
                 .enabled(true)
-                .build()).toList());
+                .build();
+    }
+
+    private void seedCrawlSources() {
+        if (crawlSourceRepository.count() > 0) {
+            // 이미 시드를 넣은 DB에도 새로 더한 출처는 넣어요. 지운 출처를 되살리지 않게 공고 출처만, 기업과 종류로 찾아요.
+            for (CrawlSourceSeed seed : read("crawl-sources.json", new TypeReference<List<CrawlSourceSeed>>() {})) {
+                CrawlKind kind = CrawlKind.valueOf(seed.kind());
+                if (!kind.isBlog() && !crawlSourceRepository.existsByCompanyIdAndKind(seed.companyId(), kind)) {
+                    crawlSourceRepository.save(sourceOf(seed));
+                    log.info("[seedCrawlSources] 출처 등록: {} {}", seed.companyId(), kind);
+                }
+            }
+            return;
+        }
+        List<CrawlSourceSeed> seeds = read("crawl-sources.json", new TypeReference<>() {});
+        crawlSourceRepository.saveAll(seeds.stream().map(SeedDataLoader::sourceOf).toList());
         log.info("[seedCrawlSources] 모으는 곳 {}개 등록", seeds.size());
     }
 }

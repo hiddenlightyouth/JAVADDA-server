@@ -9,5 +9,5 @@ import java.util.List;
 public interface CrawlSourceRepository extends JpaRepository<CrawlSource, Long> {
     List<CrawlSource> findAllByEnabledTrueOrderByIdAsc();
 
-    boolean existsByKind(CrawlKind kind);
+    boolean existsByCompanyIdAndKind(String companyId, CrawlKind kind);
 }

@@ -10,5 +10,10 @@
   {"id": "dunamu", "name": "두나무", "initial": "D", "logo": "/logos/dunamu.png", "industry": "핀테크", "site": "https://www.dunamu.com", "category": "finance"},
   {"id": "zigbang", "name": "직방", "initial": "Z", "logo": "/logos/zigbang.png", "industry": "프롭테크", "site": "https://career.zigbang.com", "techBlog": "https://medium.com/zigbang", "category": "service"},
   {"id": "wanted", "name": "원티드랩", "initial": "W", "logo": "/logos/wanted.png", "industry": "HR 테크", "site": "https://www.wantedlab.com", "techBlog": "https://medium.com/wantedjobs", "category": "service"},
-  {"id": "bucketplace", "name": "오늘의집", "initial": "오", "logo": "/logos/bucketplace.png", "industry": "리빙 커머스", "site": "https://www.bucketplace.com", "techBlog": "https://www.bucketplace.com/culture/Tech/", "category": "commerce"}
+  {"id": "bucketplace", "name": "오늘의집", "initial": "오", "logo": "/logos/bucketplace.png", "industry": "리빙 커머스", "site": "https://www.bucketplace.com", "techBlog": "https://www.bucketplace.com/culture/Tech/", "category": "commerce"},
+  {"id": "yanolja", "name": "야놀자", "initial": "야", "logo": "/logos/yanolja.png", "industry": "여행 플랫폼", "site": "https://careers.yanolja.co", "techBlog": null, "category": "service"},
+  {"id": "miso", "name": "미소", "initial": "미", "logo": "/logos/miso.png", "industry": "홈서비스", "site": "https://www.miso.kr", "techBlog": null, "category": "service"},
+  {"id": "kurly", "name": "컬리", "initial": "컬", "logo": "/logos/kurly.png", "industry": "식품 커머스", "site": "https://kurly.career.greetinghr.com", "techBlog": null, "category": "commerce"},
+  {"id": "myrealtrip", "name": "마이리얼트립", "initial": "마", "logo": "/logos/myrealtrip.png", "industry": "여행 플랫폼", "site": "https://myrealtrip.career.greetinghr.com", "techBlog": null, "category": "service"},
+  {"id": "krafton", "name": "크래프톤", "initial": "크", "logo": null, "industry": "게임", "site": "https://www.krafton.com", "techBlog": null, "category": "service"}
 ]
