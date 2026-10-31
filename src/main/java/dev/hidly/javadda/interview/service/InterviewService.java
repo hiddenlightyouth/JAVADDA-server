@@ -63,7 +63,7 @@ public class InterviewService {
             return saved.get().getQuestions();
         }
         progress.stage("writingQuestions", from, to);
-        return flights.run(String.valueOf(report.getId()), progress, running -> writeQuestions(user, report, model, running));
+        return flights.run(String.valueOf(report.getId()), progress, running -> writeQuestions(user, report, model, running, List.of(), null));
     }
 
     /**
@@ -82,8 +82,9 @@ public class InterviewService {
         }
     }
 
+    /** avoid는 겹치지 않게 피할 예전 질문, round는 새로 뽑을 때 아이디 뒤에 붙일 회차예요. 처음 만들 때는 비어 있고 null이에요. */
     private List<InterviewQuestionResponseDto> writeQuestions(User user, AnalysisReport report, Optional<AiService.AiModel> model,
-                                                              Progress progress) {
+                                                              Progress progress, List<String> avoid, String round) {
         // 기다리는 사이에 다른 쪽(미리 만들기)이 저장했으면 그것을 써요.
         Optional<InterviewQuestionSet> saved = questionSetRepository.findByReportId(report.getId());
         if (saved.isPresent()) {
@@ -93,9 +94,13 @@ public class InterviewService {
                 .orElseThrow(ResumeNotFoundException::new);
         List<String> blogTitles = blogService.findLatestPostTitles(report.getPosting().getCompany().getId(), 3);
 
-        Optional<List<InterviewQuestionResponseDto>> written = interviewAiWriter.writeQuestions(report, resume, blogTitles, model, progress);
+        Optional<List<InterviewQuestionResponseDto>> written = interviewAiWriter.writeQuestions(report, resume, blogTitles, avoid, model, progress);
         List<InterviewQuestionResponseDto> questions = written
                 .orElseGet(() -> questionGenerator.generate(report, resume, blogTitles.stream().findFirst()));
+        // 새로 뽑은 질문은 아이디 뒤에 회차를 붙여요. 아이디가 예전 질문과 같으면 예전 답변이 새 질문에 붙어 보여요.
+        if (round != null) {
+            questions.forEach(question -> question.setId(question.getId() + "-" + round));
+        }
         try {
             questionSetRepository.save(InterviewQuestionSet.builder()
                     .report(report)
@@ -118,6 +123,31 @@ public class InterviewService {
             User user = authService.getUserEntity(email);
             AnalysisReport report = reportService.getDoneReportEntity(user, reportId);
             return GlobalResponse.ok(questionsOf(user, report, model, progress, 8, 98));
+        });
+    }
+
+    /**
+     * 예상 질문을 새로 뽑아요. 저장된 질문을 지우고, 예전 질문과 겹치지 않게 AI에 함께 넘겨 다시 만들어요.
+     * 지난 답변은 그대로 두고, 새 질문은 아이디 뒤에 회차를 붙여 예전 답변과 섞이지 않게 해요.
+     */
+    public GlobalResponse<List<InterviewQuestionResponseDto>> regenerateQuestions(String email, Long reportId, String aiModel, String progressId) {
+        Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
+        return tracked(progress, () -> {
+            progress.stage("preparing", 0, 8);
+            User user = authService.getUserEntity(email);
+            AnalysisReport report = reportService.getDoneReportEntity(user, reportId);
+            Optional<InterviewQuestionSet> saved = questionSetRepository.findByReportId(report.getId());
+            List<String> previous = saved.map(set -> set.getQuestions().stream().map(InterviewQuestionResponseDto::getQuestion).toList())
+                    .orElse(List.of());
+            saved.ifPresent(set -> {
+                questionSetRepository.delete(set);
+                questionSetRepository.flush();
+            });
+            String round = Long.toString(System.currentTimeMillis() / 1000, 36);
+            progress.stage("writingQuestions", 8, 98);
+            return GlobalResponse.ok(flights.run(String.valueOf(report.getId()), progress,
+                    running -> writeQuestions(user, report, model, running, previous, round)));
         });
     }
 
@@ -146,7 +176,8 @@ public class InterviewService {
                         .collect(Collectors.toMap(InterviewQuestionResponseDto::getId, InterviewQuestionResponseDto::getQuestion, (first, second) -> first)))
                 .orElse(Map.of());
         return GlobalResponse.ok(practiceAnswerRepository.findAllByReportOrderByCreatedAtDescIdDesc(report).stream()
-                .map(answer -> PracticeAnswerResponseDto.of(answer, questions.getOrDefault(answer.getQuestionId(), "")))
+                // 답할 때 저장한 질문 글을 먼저 쓰고, 그 칸이 없는 예전 답변은 지금 질문에서 찾아요.
+                .map(answer -> PracticeAnswerResponseDto.of(answer, answer.getQuestion() != null ? answer.getQuestion() : questions.getOrDefault(answer.getQuestionId(), "")))
                 .toList());
     }
 
@@ -193,6 +224,7 @@ public class InterviewService {
         practiceAnswerRepository.save(PracticeAnswer.builder()
                 .report(report)
                 .questionId(questionId)
+                .question(question.getQuestion())
                 .answer(answer)
                 .feedback(feedback)
                 .aiModel(graded.isPresent() ? model.map(AiService.AiModel::id).orElse(null) : null)

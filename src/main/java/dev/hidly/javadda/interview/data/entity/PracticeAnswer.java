@@ -44,6 +44,10 @@ public class PracticeAnswer {
     @Column(nullable = false, length = 50)
     private String questionId;
 
+    /** 답할 때의 질문 글이에요. 예상 질문을 새로 뽑아 예전 질문이 지워져도 무엇에 답했는지 남아요. 이 칸이 생기기 전의 답변은 비어 있어요. */
+    @Column(columnDefinition = "TEXT")
+    private String question;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String answer;
 

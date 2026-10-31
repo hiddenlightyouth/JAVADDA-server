@@ -166,8 +166,9 @@ CREATE TABLE login_history (
 | `DELETE /reports/{id}` | 리포트 지우기 |
 | `GET /reports/{id}/reviews/{docType}` | 서류 검증. docType은 coverLetter, resume, portfolio |
 | `GET /reports/{id}/questions` | 예상 질문(확률 순서) |
+| `POST /reports/{id}/questions/regenerate` | 예상 질문 새로 뽑기. 저장된 질문을 지우고, 예전 질문 글을 AI 입력(`avoidQuestions`)으로 넘겨 겹치지 않게 다시 만들어요. 새 질문 아이디는 뒤에 회차(`q-1-k3x9`)를 붙여 예전 답변과 섞이지 않고, 지난 답변은 그대로 둬요 |
 | `POST /reports/{id}/questions/{questionId}/answers` `{ answer }` | 연습 답변 채점. 비어 있지 않으면 짧아도 채점해요 |
-| `GET /reports/{id}/questions/answers` | 이 리포트에서 연습한 답변(최근 것부터). 질문 글, 내 답, 피드백(모범 답변 포함)을 담아요 |
+| `GET /reports/{id}/questions/answers` | 이 리포트에서 연습한 답변(최근 것부터). 질문 글(답할 때 저장한 글, 없으면 지금 질문에서 찾아요), 내 답, 피드백(모범 답변 포함)을 담아요. 새로 뽑기 전의 예전 질문 답변도 모두 와요 |
 | `GET /plans`, `PUT /plans/{skill}`, `DELETE /plans/{skill}` | 보완 계획. 넣고 뺀 뒤의 목록을 돌려줘요 |
 | `GET /notes`, `PUT /notes/{skill}` `{ text }` | 면접 노트. 스킬마다 하나예요 |
 | `GET /progress/{id}` | `X-Progress-Id`로 보낸 AI 요청의 진행률 |
@@ -179,7 +180,7 @@ CREATE TABLE login_history (
 | `POST /admin/crawl?target=all` | 공고와 블로그를 바로 모아요(202). target은 all, postings, blogs. 이미 돌고 있으면 409(C4093) |
 | `GET /admin/crawl/sources` | 모으는 곳과 마지막 결과(때, 더한 수, 오류) |
 
-AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
+AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST /reports/{id}/questions/regenerate`, `POST .../answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
 
 ## AI
 
@@ -230,6 +231,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 - 기업 분류(`Company.category`, `CompanyClassifier`): service, saas, commerce, finance, ai, it-service, manufacturing, public, other 중 하나예요. 응답의 `category`로 나가고, 프론트엔드는 공고 탐색과 마감 달력에서 기업 대신 이 분류로 골라요. 시드 기업 12곳은 시드에 적혀 있어요. 나머지는 모으기가 끝날 때 한 번에 50곳까지 정해요. 업종이 공공기관이면 public, 이름이 금융사면 finance로 AI 없이 정하고, 나머지는 열린 공고를 읽어 AI에 물어요(`ai/prompts/company.md`). AI가 없으면 비워 두고 다음에 다시 정해요. 서버를 띄울 때 모으기를 꺼 뒀어도 분류는 돌아요(`Target.COMPANIES`). 틀린 분류는 DB의 값을 고치면 다시 바뀌지 않아요.
 - 운영 DB는 `ddl-auto: validate`라서 배포 전에 새 컬럼을 더해야 해요.
   `ALTER TABLE company ADD COLUMN category ENUM('AI','COMMERCE','FINANCE','IT_SERVICE','MANUFACTURING','OTHER','PUBLIC','SAAS','SERVICE') NULL;`
+  `ALTER TABLE practice_answer ADD COLUMN question TEXT NULL;` (연습 답변에 답할 때의 질문 글을 남겨요. 예상 질문을 새로 뽑아도 지난 답변에 질문이 보여요)
 - 운영 DB는 enum 컬럼에도 값을 더해야 해요. 안 하면 출처를 넣다가 서버가 뜨지 않을 수 있어요.
   `ALTER TABLE crawl_source MODIFY kind ENUM('ALIO','BLOG_RSS','GREENHOUSE','GREETING','KAKAO','LINE','NAVER','TOSS','WOOWA','WORK24') NOT NULL;`
   `ALTER TABLE job_posting MODIFY source ENUM('COMPANY','PUBLIC','WORKNET') NOT NULL;`

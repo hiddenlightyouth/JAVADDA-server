@@ -37,7 +37,8 @@ public class InterviewAiWriter {
     record GapInput(String skill, String kind, String requirement, String evidence) {
     }
 
-    record QuestionsInput(PostingInput posting, List<String> paragraphs, List<GapInput> gaps, List<String> blogPosts) {
+    /** avoidQuestions는 새로 뽑을 때 이미 나왔던 질문이에요. 처음 만들 때는 비어 있어요. */
+    record QuestionsInput(PostingInput posting, List<String> paragraphs, List<GapInput> gaps, List<String> blogPosts, List<String> avoidQuestions) {
     }
 
     record AiQuestion(String question, String category, double probability, String sourceType, String sourceLabel,
@@ -55,6 +56,12 @@ public class InterviewAiWriter {
 
     public Optional<List<InterviewQuestionResponseDto>> writeQuestions(AnalysisReport report, Resume resume, List<String> blogPosts,
                                                                       Optional<AiService.AiModel> model, Progress progress) {
+        return writeQuestions(report, resume, blogPosts, List.of(), model, progress);
+    }
+
+    /** 이미 나왔던 질문(avoid)과 겹치지 않게 새로 만들어요. 예상 질문을 새로 뽑을 때 써요. */
+    public Optional<List<InterviewQuestionResponseDto>> writeQuestions(AnalysisReport report, Resume resume, List<String> blogPosts,
+                                                                      List<String> avoid, Optional<AiService.AiModel> model, Progress progress) {
         JobPosting posting = report.getPosting();
         QuestionsInput input = new QuestionsInput(
                 new PostingInput(posting.getCompany().getName(), posting.getTitle(), posting.getFamily().getValue(), posting.getSummary(),
@@ -64,7 +71,8 @@ public class InterviewAiWriter {
                         .map(gap -> new GapInput(gap.getSkill(), gap.getKind().getValue(), gap.getRequirement().getValue(),
                                 gap.getEvidence() == null ? "" : gap.getEvidence()))
                         .toList(),
-                blogPosts);
+                blogPosts,
+                avoid);
 
         // 질문 열 개 남짓에 질문마다 의도, 포인트, 꼬리 질문이 붙어요.
         return aiService.generate(model, "questions", input, AiQuestions.class, 8000, progress, 3600).flatMap(reply -> {

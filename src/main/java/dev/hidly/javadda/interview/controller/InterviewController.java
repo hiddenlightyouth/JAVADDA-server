@@ -37,6 +37,14 @@ public class InterviewController {
         return interviewService.getQuestions(SecurityUtil.getUsername(), reportId, aiModel, progressId);
     }
 
+    @PostMapping("/regenerate")
+    @Operation(summary = "예상 면접 질문 새로 뽑기 (예전 질문과 겹치지 않게)")
+    public GlobalResponse<List<InterviewQuestionResponseDto>> regenerateQuestions(@PathVariable Long reportId,
+                                                                                  @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                                                  @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return interviewService.regenerateQuestions(SecurityUtil.getUsername(), reportId, aiModel, progressId);
+    }
+
     @GetMapping("/answers")
     @Operation(summary = "이 리포트에서 연습한 답변 목록 (최근 것부터)")
     public GlobalResponse<List<PracticeAnswerResponseDto>> getAnswers(@PathVariable Long reportId) {
