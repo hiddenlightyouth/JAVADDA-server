@@ -19,6 +19,7 @@ public enum ErrorCode {
     RESUME_NOT_FOUND("C4043", "이력서를 찾을 수 없습니다.", 404),
     REPORT_NOT_FOUND("C4044", "리포트를 찾을 수 없습니다.", 404),
     QUESTION_NOT_FOUND("C4045", "면접 질문을 찾을 수 없습니다.", 404),
+    SESSION_NOT_FOUND("C4046", "로그인한 기기를 찾을 수 없습니다.", 404),
     DATA_NOT_FOUND("C404", "정보를 불러올 수 없습니다.", 404),
     METHOD_NOT_ALLOWED("C405", "지원하지 않는 요청 방식입니다.", 405),
     EMAIL_DUPLICATION("C4091", "이미 존재하는 이메일입니다.", 409),

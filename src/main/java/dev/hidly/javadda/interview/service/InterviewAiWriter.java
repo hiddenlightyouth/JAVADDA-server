@@ -50,7 +50,7 @@ public class InterviewAiWriter {
     record AnswerInput(String question, String intent, List<String> answerPoints, String followUp, String answer) {
     }
 
-    record AiAnswer(int score, List<String> good, List<String> improve, List<String> rephrase, String followUp) {
+    record AiAnswer(int score, List<String> good, List<String> improve, List<String> rephrase, String followUp, String modelAnswer) {
     }
 
     public Optional<List<InterviewQuestionResponseDto>> writeQuestions(AnalysisReport report, Resume resume, List<String> blogPosts,
@@ -100,12 +100,14 @@ public class InterviewAiWriter {
                                                        Progress progress) {
         AnswerInput input = new AnswerInput(question.getQuestion(), question.getIntent(), question.getAnswerPoints(), question.getFollowUp(),
                 PiiMasker.mask(answer));
-        return aiService.generate(model, "answer", input, AiAnswer.class, 3000, progress, 900).map(reply -> PracticeFeedbackResponseDto.builder()
+        // 모범 답변이 더해져서 답이 길어졌어요(어림한 길이 900자에서 1500자).
+        return aiService.generate(model, "answer", input, AiAnswer.class, 4000, progress, 1500).map(reply -> PracticeFeedbackResponseDto.builder()
                 .score(Math.clamp(reply.score(), 0, 100))
                 .good(clean(reply.good()))
                 .improve(clean(reply.improve()))
                 .rephrase(clean(reply.rephrase()))
                 .followUp(reply.followUp() == null || reply.followUp().isBlank() ? question.getFollowUp() : reply.followUp().strip())
+                .modelAnswer(reply.modelAnswer() == null ? "" : reply.modelAnswer().strip())
                 .build());
     }
 

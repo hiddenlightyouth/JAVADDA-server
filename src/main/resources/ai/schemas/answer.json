@@ -24,6 +24,9 @@
     },
     "followUp": {
       "type": "string"
+    },
+    "modelAnswer": {
+      "type": "string"
     }
   },
   "required": [
@@ -31,7 +34,8 @@
     "good",
     "improve",
     "rephrase",
-    "followUp"
+    "followUp",
+    "modelAnswer"
   ],
   "additionalProperties": false
 }

@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Component
@@ -38,10 +39,13 @@ public class JwtTokenProvider {
     private static final String REFRESH_KEY_PREFIX = "refresh:";
     private static final String BLACKLIST_KEY_PREFIX = "blacklist:";
     private static final String BLACKLIST_VALUE = "logout";
+    /** 토큰이 어느 로그인(기기)의 것인지 담는 클레임이에요. 세션을 지우면 이 아이디를 가진 토큰이 막혀요. */
+    private static final String SESSION_CLAIM = "sid";
 
     private final SecretKey key;
     private final RedisService redisService;
     private final UserRepository userRepository;
+    private final SessionStore sessionStore;
 
     // AT 만료 시간
     @Value("${jwt.access-token.expire-time}")
@@ -53,17 +57,22 @@ public class JwtTokenProvider {
 
     public JwtTokenProvider(@Value("${jwt.secret}") String secretKey,
                             RedisService redisService,
-                            UserRepository userRepository) {
+                            UserRepository userRepository,
+                            SessionStore sessionStore) {
         byte[] keyBytes = Decoders.BASE64.decode(secretKey);
         this.key = Keys.hmacShaKeyFor(keyBytes);
         this.redisService = redisService;
         this.userRepository = userRepository;
+        this.sessionStore = sessionStore;
     }
 
-    private String createToken(String email, String authorities, Date expireDate) {
+    private String createToken(String email, String authorities, Date expireDate, String sessionId) {
         log.info("[createToken] 새 JWT 발급 됨: {}", email);
+        // 토큰마다 아이디(jti)를 붙여서, 같은 1초 안에 두 번 발급해도 토큰이 같아지지 않아요.
         JwtBuilder builder = Jwts.builder()
                 .subject(email)
+                .id(UUID.randomUUID().toString())
+                .claim(SESSION_CLAIM, sessionId)
                 .expiration(expireDate)
                 .signWith(key, Jwts.SIG.HS256);
 
@@ -74,7 +83,10 @@ public class JwtTokenProvider {
         return builder.compact();
     }
 
-    public AuthenticationToken generateToken(Authentication authentication) {
+    /**
+     * 세션(로그인한 기기) 하나의 토큰을 만들어요. Refresh Token은 부른 쪽이 세션에 저장해요(`SessionStore`).
+     */
+    public AuthenticationToken generateToken(Authentication authentication, String sessionId) {
         String username = authentication.getName();
 
         log.info("[generateToken] 새 JWT 발급 시도: {}", username);
@@ -85,12 +97,8 @@ public class JwtTokenProvider {
 
         long now = (new Date()).getTime();
 
-        String accessToken = createToken(username, authorities, new Date(now + ACCESS_TOKEN_EXPIRE_TIME));
-        String refreshToken = createToken(username, null, new Date(now + REFRESH_TOKEN_EXPIRE_TIME));
-
-        log.info("[generateToken] 발급된 Refresh Token이 Redis에 저장 됨");
-        redisService.setValues(REFRESH_KEY_PREFIX + username, refreshToken,
-                Duration.ofMillis(REFRESH_TOKEN_EXPIRE_TIME));
+        String accessToken = createToken(username, authorities, new Date(now + ACCESS_TOKEN_EXPIRE_TIME), sessionId);
+        String refreshToken = createToken(username, null, new Date(now + REFRESH_TOKEN_EXPIRE_TIME), sessionId);
 
         return AuthenticationToken.builder()
                 .accessToken(accessToken)
@@ -105,6 +113,28 @@ public class JwtTokenProvider {
         return null;
     }
 
+    /** Refresh Token이 살아 있는 시간이에요. 세션도 이만큼 둬요. */
+    public Duration refreshTokenTtl() {
+        return Duration.ofMillis(REFRESH_TOKEN_EXPIRE_TIME);
+    }
+
+    /** 토큰의 세션 아이디예요. 세션을 쓰기 전에 발급한 토큰이면 null이에요. */
+    public String getSessionId(String token) {
+        Object value = parseClaims(token).get(SESSION_CLAIM);
+        return value == null ? null : value.toString();
+    }
+
+    /** 토큰을 남은 시간 동안 블랙리스트에 둬요. 로그아웃과 다른 기기 로그아웃에서 써요. */
+    public void blacklist(String token) {
+        blacklistToken(token, "Token", getUsername(token));
+    }
+
+    /** 세션을 쓰기 전의 계정당 하나짜리 Refresh Token을 지워요. 예전 토큰으로 재발급하면 세션으로 옮긴 뒤에 불러요. */
+    public void deleteLegacyRefreshToken(String username) {
+        redisService.deleteValues(REFRESH_KEY_PREFIX + username);
+    }
+
+    /** 세션을 쓰기 전에 발급한 토큰의 로그아웃이에요. 계정당 하나짜리 Refresh Token과 Access Token을 막아요. */
     public void invalidateToken(String accessToken) {
         String username = parseClaims(accessToken).getSubject();
 
@@ -186,6 +216,13 @@ public class JwtTokenProvider {
 
             if (isBlacklisted(token)) {
                 log.warn("[validateToken] 로그아웃 처리된 JWT 인증 요청");
+                return false;
+            }
+
+            // 다른 기기에서 로그아웃시킨 세션의 토큰은 남은 시간과 상관없이 바로 막아요.
+            String sessionId = getSessionId(token);
+            if (sessionId != null && !sessionStore.exists(sessionId)) {
+                log.warn("[validateToken] 끝난 세션의 JWT 인증 요청: {}", sessionId);
                 return false;
             }
 

@@ -21,7 +21,7 @@
 ## 기술 스택
 
 - Java 21, Spring Boot 4.1 (Spring MVC, Spring Security, Spring Data JPA, Validation)
-- MariaDB, Redis (Refresh Token과 로그아웃한 토큰의 블랙리스트)
+- MariaDB, Redis (로그인한 기기(세션)와 그 Refresh Token, 로그아웃한 토큰의 블랙리스트)
 - JWT (jjwt 0.12), 비밀번호는 BCrypt
 - Jackson 3 (`tools.jackson`). 어노테이션은 그대로 `com.fasterxml.jackson.annotation`이에요.
 - PDFBox 3 (PDF에서 글자 꺼내기)
@@ -89,6 +89,31 @@ src/main/resources/
 - 화면에 보이는 글(리포트 해설, 피드백, 질문)은 프론트엔드 텍스트 규칙을 따라요. 조사는 `Josa`로 붙여서 "을(를)"을 쓰지 않아요.
 - 오류 메시지(`ErrorCode`)는 기존대로 "~습니다" 말투예요. 프론트엔드는 코드를 보고 자기 문구를 보여줘요.
 
+## 로그인과 세션
+
+- 로그인(가입 포함)할 때마다 세션(로그인한 기기)을 새로 만들어요. 세션 아이디(`sid`)는 Access Token과 Refresh Token의 `sid` 클레임에 들어가고, 토큰마다 `jti`도 붙어요.
+- 세션은 Redis의 `session:세션아이디`(기기 이름, User-Agent, IP, 만든 때, 마지막으로 쓴 때, 마지막으로 내준 Refresh Token)와 `sessions:이메일`(그 계정의 세션 아이디 모음)에 Refresh Token 만료(기본 7일)까지 둬요(`SessionStore`).
+- 기기 이름은 화면이 로그인 요청에 붙이는 `deviceName`(macOS의 Chrome 등)이고, IP는 CF-Connecting-IP, X-Forwarded-For의 첫 값, X-Real-IP, 연결 주소 순서로 읽어요(`ClientInfo`). 보내는 쪽이 바꿀 수 있는 값이라 보여주기만 하고 권한 판단에는 쓰지 않아요.
+- 재발급은 세션의 마지막 Refresh Token과 같아야 하고, 같은 세션으로 새 토큰을 내주며 마지막으로 쓴 때와 IP를 고쳐요. 이미 바꾼 옛 Refresh Token은 받지 않아요.
+- 세션을 지우면(로그아웃, 다른 기기 로그아웃) 그 `sid`를 가진 토큰은 남은 시간과 상관없이 다음 요청부터 막혀요(`JwtTokenProvider.validateToken`). 그래서 요청마다 Redis를 한 번 더 봐요.
+- 세션을 쓰기 전에 발급한 토큰(`sid` 없음)은 예전처럼 `refresh:이메일`로 재발급하고, 그때 새 세션으로 옮겨요. 이 토큰은 Refresh Token 만료(7일)가 지나면 다 사라져서, 그 뒤에는 이 길을 지워도 돼요.
+- 로그인 기록은 `login_history` 테이블에 로그인마다 한 줄(세션 아이디, 기기 이름, User-Agent, IP, 때)이에요. 계정을 지우면 같이 지워져요(`ON DELETE CASCADE`). 운영 DB는 `ddl-auto: validate`라 처음 올릴 때 아래 테이블을 먼저 만들어요.
+
+```sql
+CREATE TABLE login_history (
+  id bigint NOT NULL AUTO_INCREMENT,
+  user_id bigint NOT NULL,
+  session_id varchar(64) NOT NULL,
+  device_name varchar(100) DEFAULT NULL,
+  user_agent varchar(500) DEFAULT NULL,
+  ip_address varchar(64) DEFAULT NULL,
+  logged_in_at datetime(6) NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_login_history_user (user_id, logged_in_at),
+  CONSTRAINT fk_login_history_user FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
 ## 응답 형식
 
 모든 응답은 `GlobalResponse`예요. 성공이면 `error`의 값이 null이고, 실패면 `data`가 null이에요. 프론트엔드의 `readResult`(`src/lib/http.ts`)가 이 모양을 읽어요.
@@ -122,8 +147,11 @@ src/main/resources/
 
 | 메서드와 주소 | 하는 일 |
 | --- | --- |
-| `POST /auth/logout` | 로그아웃. 토큰을 블랙리스트에 넣어요 |
+| `POST /auth/logout` | 로그아웃. 이 기기의 세션만 끝내고 Access Token을 블랙리스트에 넣어요. 다른 기기는 그대로예요 |
+| `GET /auth/sessions` | 로그인한 기기(세션) 목록. 지금 쓰는 기기(`current`)가 맨 앞이고 나머지는 최근에 쓴 것부터예요 |
+| `DELETE /auth/sessions/{sessionId}` | 다른 기기 로그아웃시키기. 그 기기의 토큰은 다음 요청부터 막혀요. 남의 세션이나 없는 세션은 404(C4046) |
 | `GET /users/me` | 내 정보(id, email, name, role, registeredAt) |
+| `GET /users/me/login-history?page=&size=` | 로그인 기록(최근 것부터, `{ items, page, size, hasNext }`). size는 50까지, 지금 쓰는 기기의 로그인에 `current`가 붙어요 |
 | `GET /resumes` | 내 서류 전부(`list`, 최근 것부터)와 대표 서류 아이디(`primaryId`) |
 | `GET /resumes/{id}` | 서류 하나 |
 | `POST /resumes` (multipart `file`) | PDF 올리기. 10MB까지, `.pdf`이고 내용이 PDF여야 해요. AI가 읽느라 1분 가까이 걸릴 수 있어요 |
@@ -138,7 +166,8 @@ src/main/resources/
 | `DELETE /reports/{id}` | 리포트 지우기 |
 | `GET /reports/{id}/reviews/{docType}` | 서류 검증. docType은 coverLetter, resume, portfolio |
 | `GET /reports/{id}/questions` | 예상 질문(확률 순서) |
-| `POST /reports/{id}/questions/{questionId}/answers` `{ answer }` | 연습 답변 채점. 10자가 넘어야 해요 |
+| `POST /reports/{id}/questions/{questionId}/answers` `{ answer }` | 연습 답변 채점. 비어 있지 않으면 짧아도 채점해요 |
+| `GET /reports/{id}/questions/answers` | 이 리포트에서 연습한 답변(최근 것부터). 질문 글, 내 답, 피드백(모범 답변 포함)을 담아요 |
 | `GET /plans`, `PUT /plans/{skill}`, `DELETE /plans/{skill}` | 보완 계획. 넣고 뺀 뒤의 목록을 돌려줘요 |
 | `GET /notes`, `PUT /notes/{skill}` `{ text }` | 면접 노트. 스킬마다 하나예요 |
 | `GET /progress/{id}` | `X-Progress-Id`로 보낸 AI 요청의 진행률 |
@@ -168,7 +197,7 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POS
 - 리포트(`ReportAiWriter`): 규칙 계산이 끝난 뒤 공고, 서류, 갭(종류 포함)을 보내 해설과 갭마다 근거, 보완 방법(부족과 보완만), 어필 포인트와 주의(강점만), 예상 질문 둘을 받아요. 점수와 갭 종류는 바꾸지 않아요. 비거나 모자란 칸은 규칙의 글을 둬요.
 - 서류 검증(`ReviewAiWriter`): 관점(docType), 공고, 갭, 문단 여덟 개, 기술 블로그 최근 글 제목 셋을 보내요. 부합도는 규칙대로(리포트 적합도 60%, 좋아요 문단 비율 40%) 계산해요. AI가 쓴 검증은 `document_review`에 리포트와 문서 종류마다 저장하고 다시 써요.
 - 예상 질문(`InterviewAiWriter`): 질문을 확률 순서로 14개까지 받아 `q-1`부터 아이디를 붙이고 `interview_question_set`에 저장해요. 규칙으로 만든 질문도 저장해서 연습 답변이 늘 같은 아이디로 찾아요. 확률은 0에서 1로 자르고, 모르는 유형은 tech, 모르는 출처는 corpus로 봐요.
-- 연습 채점: 점수(0에서 100), 좋았어요, 보완할 점, 이렇게 말해 보세요, 꼬리 질문을 받아요. 빈 칸은 규칙의 문장으로 채우고, 답변과 피드백은 `practice_answer`에 남겨요.
+- 연습 채점: 점수(0에서 100), 좋았어요, 보완할 점, 이렇게 말해 보세요, 꼬리 질문, 모범 답변(modelAnswer, 이렇게 답했으면 좋았어요)을 받아요. 모범 답변은 지원자가 말한 경험을 바탕으로 빠진 답변 포인트를 채우고, 없는 경험이나 숫자는 지어내지 않아요. 빈 칸은 규칙의 문장으로 채우고, 답변과 피드백은 `practice_answer`에 남겨 `GET .../questions/answers`로 다시 보여줘요. 모범 답변을 더하기 전에 저장한 답변은 modelAnswer가 null이에요.
 - 리포트를 지우면 서류 검증, 질문, 연습 답변이 DB에서 같이 지워져요(`ON DELETE CASCADE`).
 
 ## 진행률
@@ -179,7 +208,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 - 리포트: `GET /reports/{id}`에 `progress`와 `stage`가 붙어요. done이면 100, done이에요.
 - 저장: Redis `progress:user:이메일:아이디`, `progress:report:아이디`에 15분 동안 둬요. 서버가 여러 대여도 같은 값이에요. 1% 이상 바뀌거나 단계가 바뀔 때만 써요.
 - 계산(`Progress`): 단계마다 구간을 정해요. 이력서는 reading 0에서 12(링크는 15), analyzing 92까지, saving 99까지. 리포트는 queued 0에서 5, preparing 10, calculating 20, writing 96, saving 99. 서류 검증은 preparing 8, reviewing 97. 예상 질문은 preparing 8, writingQuestions 98. 채점은 질문이 없으면 writingQuestions 5에서 50을 먼저 하고 grading 97까지예요. 끝나면 100, done이고 실패하면 status가 failed예요. 진행률은 줄지 않아요.
-- AI 단계 안(`AiService.generate`): AI 답을 스트림으로 받아요(OpenAI `stream: true`의 `response.output_text.delta`, Claude `stream: true`의 `content_block_delta`). 첫 글자가 오기 전(모델이 생각하는 동안)은 단계의 25%까지 시간에 따라 천천히 오르고, 글자가 오기 시작하면 받은 글자 수를 어림한 답 길이(expectedChars)로 나눠 채워요. 어림한 길이는 이력서가 원문 길이, 리포트가 갭 수, 서류 검증이 문단 길이, 질문이 3600자, 채점이 900자예요. 실제 답이 더 짧으면 끝에서 한 번에 100%로 가요.
+- AI 단계 안(`AiService.generate`): AI 답을 스트림으로 받아요(OpenAI `stream: true`의 `response.output_text.delta`, Claude `stream: true`의 `content_block_delta`). 첫 글자가 오기 전(모델이 생각하는 동안)은 단계의 25%까지 시간에 따라 천천히 오르고, 글자가 오기 시작하면 받은 글자 수를 어림한 답 길이(expectedChars)로 나눠 채워요. 어림한 길이는 이력서가 원문 길이, 리포트가 갭 수, 서류 검증이 문단 길이, 질문이 3600자, 채점이 1500자예요. 실제 답이 더 짧으면 끝에서 한 번에 100%로 가요.
 - 일반 응답: `/api/*` 응답은 다 만든 뒤에 `Content-Length`와 `ETag`를 붙여요(`ShallowEtagHeaderFilter`, `common/web`). 화면은 받은 바이트를 Content-Length로 나눠 불러오는 정도를 퍼센트로 보여주고, 같은 응답이면 304로 다시 받지 않아요.
 - 스트림은 이벤트를 받기 전 429, 5xx, 연결 오류면 한 번 더 보내고, 전체 시간이 `AI_TIMEOUT_SECONDS`(기본 180초)를 넘으면 끊어요.
 
@@ -223,7 +252,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
   - 포트폴리오: 프로젝트 문단 셋(문제와 해결과 성과가 다 있으면 좋아요, 아니면 고쳐요와 면접 예상), 배포와 운영 이야기가 없으면 빠졌어요예요.
   - 부합도는 리포트 적합도 60%와 좋아요 문단 비율 40%예요. 더 어필할 점에는 그 기업 기술 블로그의 최근 글 제목을 넣어요.
 - 예상 질문(`QuestionGenerator`): 성과가 있는 첫 문단(0.92), 강점 셋, 부족하거나 약한 필수 역량 둘, 직군별 공통 기출 둘, 기술 블로그 최근 글, 협업 질문으로 만들고 확률 순서로 돌려줘요. 기업별 기출 자료가 없어서 기출은 "백엔드 공통 기출"처럼 직군 공통으로만 적어요. 질문은 저장하지 않고 리포트와 서류로 매번 같게 만들어서, 아이디(`q-p-1`, `q-s-0`, `q-g-0`, `q-cs-0`, `q-b-0`, `q-c-0`)로 찾아요.
-- 연습 채점(`AnswerGrader`): 40점에서 시작해 답변 포인트 하나마다 15점, 숫자 10점, 흐름을 잇는 말(먼저, 그래서, 결과, 이후, 때문) 10점을 더하고, 30낱말보다 짧으면 15점, 220낱말보다 길면 5점을 빼요. 20점에서 98점 사이예요. 답변은 저장하지 않아요.
+- 연습 채점(`AnswerGrader`): 40점에서 시작해 답변 포인트 하나마다 15점, 숫자 10점, 흐름을 잇는 말(먼저, 그래서, 결과, 이후, 때문) 10점을 더하고, 30낱말보다 짧으면 15점, 220낱말보다 길면 5점을 빼요. 20점에서 98점 사이예요. 모범 답변은 답변 포인트를 상황, 행동, 결과 순서로 잇는 말하기 틀이에요. 답변과 피드백은 `practice_answer`에 저장해요.
 - 리포트를 만든 서류를 지우면 서류 검증과 예상 질문은 대표 서류로 해요. 재진단은 대표 서류로 하고, 대표가 없으면 그 리포트를 만든 서류로 해요.
 
 ## 시드 자료
@@ -287,6 +316,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 ## 현재까지 구현된 기능
 
 - 회원가입, 로그인, 토큰 재발급, 로그아웃, 내 정보
+- 로그인한 기기(세션) 목록과 다른 기기 로그아웃, 로그인 기록
 - 서버 기능 조회(/config)
 - 기업 목록, 공고 목록과 검색과 정렬(적합도 포함), 공고 하나
 - PDF, GitHub, 노션 서류 올리기와 역량, 문단 뽑기, 역량 고치기, 대표 이력서, 서류 지우기
@@ -303,7 +333,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 
 - 로그인하지 않은 진단: 이력서와 리포트 API는 로그인이 필요해서, 프론트엔드는 로그인하지 않았으면 서류를 올리거나 진단할 때 로그인 화면으로 보내요. 손님도 진단하게 하려면 브라우저 소유자 키(`X-Owner-Key`)로 손님 자료를 두고 로그인할 때 계정으로 옮기는 흐름이 필요해요.
 - 프론트엔드는 이 서버의 API로 바뀌었어요(JAVADDA-frontend의 `src/lib/gap.ts`, `blogs.ts`). 사이드바는 공고 목록에 없는(닫힌) 공고의 리포트 제목을 못 그려서, `GET /reports`의 postingTitle과 companyName을 쓰게 바꿔야 해요.
-- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 앱 로그인 코드(`/auth/app/*`), 로그인한 기기와 로그인 기록(`/auth/sessions`, `/users/me/login-history`), 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 관리자(`/admin/*`, `/ai-usage/*`), 예전 채팅 옮기기(`/users/me/chats/claim`)
+- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 앱 로그인 코드(`/auth/app/*`), 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 관리자(`/admin/*`, `/ai-usage/*`), 예전 채팅 옮기기(`/users/me/chats/claim`)
 - 실제 키로 AI 호출 확인: 개발할 때는 키가 없어서 OpenAI와 Claude 응답 모양을 흉내 낸 시험 서버로만 확인했어요. 운영 키로 한 번씩 불러 보고, 프롬프트의 결과 품질(숙련도 기준, 공고 걸러내기)을 표본으로 점검해요.
 - 두나무, 원티드랩, 오늘의집 공고 모으기. 오늘의집 블로그는 피드가 없어 HTML 목록을 읽어야 해요.
 - AI가 사전에 없는 스킬을 찾으면 레이더 축이 CS 기초로 잡혀요. 새 스킬을 `skill` 테이블에 축과 함께 더하는 흐름이 필요해요.
