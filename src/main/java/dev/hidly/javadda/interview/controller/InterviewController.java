@@ -4,6 +4,7 @@ import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.common.security.SecurityUtil;
 import dev.hidly.javadda.interview.data.dto.InterviewQuestionResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeAnswerRequestDto;
+import dev.hidly.javadda.interview.data.dto.PracticeAnswerResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeFeedbackResponseDto;
 import dev.hidly.javadda.interview.service.InterviewService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,6 +35,12 @@ public class InterviewController {
                                                                            @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
                                                                            @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
         return interviewService.getQuestions(SecurityUtil.getUsername(), reportId, aiModel, progressId);
+    }
+
+    @GetMapping("/answers")
+    @Operation(summary = "이 리포트에서 연습한 답변 목록 (최근 것부터)")
+    public GlobalResponse<List<PracticeAnswerResponseDto>> getAnswers(@PathVariable Long reportId) {
+        return interviewService.getAnswers(SecurityUtil.getUsername(), reportId);
     }
 
     @PostMapping("/{questionId}/answers")

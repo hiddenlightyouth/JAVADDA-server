@@ -3,15 +3,21 @@ package dev.hidly.javadda.user.service;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.common.security.AuthenticationToken;
 import dev.hidly.javadda.common.security.JwtTokenProvider;
+import dev.hidly.javadda.common.security.SessionStore;
+import dev.hidly.javadda.common.web.ClientInfo;
 import dev.hidly.javadda.common.security.exception.TokenInvalidException;
 import dev.hidly.javadda.user.data.dto.request.ReissueRequestDto;
 import dev.hidly.javadda.user.data.dto.request.SignInRequestDto;
 import dev.hidly.javadda.user.data.dto.request.SignUpRequestDto;
+import dev.hidly.javadda.user.data.dto.response.SessionResponseDto;
 import dev.hidly.javadda.user.data.dto.response.TokenResponseDto;
+import dev.hidly.javadda.user.data.entity.LoginHistory;
 import dev.hidly.javadda.user.data.entity.User;
 import dev.hidly.javadda.user.data.exception.EmailDuplicationException;
 import dev.hidly.javadda.user.data.exception.PasswordInvalidException;
+import dev.hidly.javadda.user.data.exception.SessionNotFoundException;
 import dev.hidly.javadda.user.data.exception.UserNotFoundException;
+import dev.hidly.javadda.user.data.repository.LoginHistoryRepository;
 import dev.hidly.javadda.user.data.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +30,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +42,8 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
+    private final SessionStore sessionStore;
+    private final LoginHistoryRepository loginHistoryRepository;
 
     @Transactional(readOnly = true)
     public User getUserEntity(String email) {
@@ -67,8 +78,38 @@ public class AuthService {
                 .build();
     }
 
+    /**
+     * 새 기기의 로그인이에요. 세션을 만들어 Refresh Token을 그 세션에 두고, 로그인 기록을 남겨요.
+     */
+    private AuthenticationToken startSession(User user, String deviceName, ClientInfo client) {
+        String sessionId = UUID.randomUUID().toString();
+        AuthenticationToken tokens = tokenProvider.generateToken(createAuthentication(user), sessionId);
+        LocalDateTime now = LocalDateTime.now();
+        String device = deviceName == null || deviceName.isBlank() ? null : deviceName.strip();
+        sessionStore.save(SessionStore.Session.builder()
+                .sid(sessionId)
+                .email(user.getEmail())
+                .deviceName(device)
+                .userAgent(client.userAgent())
+                .ipAddress(client.ipAddress())
+                .createdAt(now)
+                .lastUsedAt(now)
+                .refreshToken(tokens.getRefreshToken())
+                .build(), tokenProvider.refreshTokenTtl());
+        loginHistoryRepository.save(LoginHistory.builder()
+                .user(user)
+                .sessionId(sessionId)
+                .deviceName(device)
+                .userAgent(client.userAgent())
+                .ipAddress(client.ipAddress())
+                .loggedInAt(now)
+                .build());
+        log.info("[startSession] 새 세션 시작: {} {}", user.getEmail(), sessionId);
+        return tokens;
+    }
+
     @Transactional
-    public GlobalResponse<TokenResponseDto> signUp(SignUpRequestDto signUpRequestDto) {
+    public GlobalResponse<TokenResponseDto> signUp(SignUpRequestDto signUpRequestDto, ClientInfo client) {
         User user = User.builder()
                 .email(signUpRequestDto.getEmail())
                 .name(signUpRequestDto.getName())
@@ -85,23 +126,28 @@ public class AuthService {
             throw new EmailDuplicationException();
         }
 
-        Authentication authentication = createAuthentication(user);
-        AuthenticationToken authenticationToken = tokenProvider.generateToken(authentication);
+        AuthenticationToken authenticationToken = startSession(user, signUpRequestDto.getDeviceName(), client);
 
         return GlobalResponse.ok(createTokenResponse(user, authenticationToken));
     }
 
-    public GlobalResponse<TokenResponseDto> signIn(SignInRequestDto signInRequestDto) {
+    @Transactional
+    public GlobalResponse<TokenResponseDto> signIn(SignInRequestDto signInRequestDto, ClientInfo client) {
         User user = getUserEntity(signInRequestDto.getEmail());
         validatePassword(signInRequestDto.getPassword(), user.getPassword());
 
-        Authentication authentication = createAuthentication(user);
-        AuthenticationToken authenticationToken = tokenProvider.generateToken(authentication);
+        AuthenticationToken authenticationToken = startSession(user, signInRequestDto.getDeviceName(), client);
 
         return GlobalResponse.ok(createTokenResponse(user, authenticationToken));
     }
 
-    public GlobalResponse<TokenResponseDto> reissue(ReissueRequestDto reissueRequestDto) {
+    /**
+     * Refresh Token으로 새 토큰을 받아요. 세션의 마지막으로 내준 Refresh Token과 같아야 하고, 새 토큰도 같은 세션이에요.
+     * 이미 바꿔 준 옛 Refresh Token이 다시 오면 받지 않아요. 탭 두 개가 동시에 재발급할 때도 생겨서 세션까지 끝내지는 않아요.
+     * 세션을 쓰기 전에 발급한 토큰(세션 아이디 없음)은 계정당 하나짜리 Refresh Token과 맞는지 보고, 맞으면 새 세션으로 옮겨요.
+     */
+    @Transactional
+    public GlobalResponse<TokenResponseDto> reissue(ReissueRequestDto reissueRequestDto, ClientInfo client) {
         String refreshToken = reissueRequestDto.getRefreshToken();
 
         if (!tokenProvider.validateToken(refreshToken)) {
@@ -110,15 +156,32 @@ public class AuthService {
         }
 
         String email = tokenProvider.getUsername(refreshToken);
-        if (!tokenProvider.isStoredRefreshToken(email, refreshToken)) {
-            log.error("[reissue] 저장된 Refresh Token과 불일치하여 재발급 거부: {}", email);
+        String sessionId = tokenProvider.getSessionId(refreshToken);
+
+        if (sessionId == null) {
+            if (!tokenProvider.isStoredRefreshToken(email, refreshToken)) {
+                log.error("[reissue] 저장된 Refresh Token과 불일치하여 재발급 거부: {}", email);
+                throw new TokenInvalidException();
+            }
+            User user = getUserEntity(email);
+            tokenProvider.deleteLegacyRefreshToken(email);
+            log.info("[reissue] 예전 토큰을 세션으로 옮김: {}", email);
+            return GlobalResponse.ok(createTokenResponse(user, startSession(user, null, client)));
+        }
+
+        SessionStore.Session session = sessionStore.find(sessionId).orElseThrow(TokenInvalidException::new);
+        if (!session.email().equals(email) || !refreshToken.equals(session.refreshToken())) {
+            log.error("[reissue] 세션의 Refresh Token과 불일치하여 재발급 거부: {} {}", email, sessionId);
             throw new TokenInvalidException();
         }
 
         User user = getUserEntity(email);
-
-        Authentication authentication = createAuthentication(user);
-        AuthenticationToken authenticationToken = tokenProvider.generateToken(authentication);
+        AuthenticationToken authenticationToken = tokenProvider.generateToken(createAuthentication(user), sessionId);
+        sessionStore.save(session.toBuilder()
+                .lastUsedAt(LocalDateTime.now())
+                .ipAddress(client.ipAddress() == null ? session.ipAddress() : client.ipAddress())
+                .refreshToken(authenticationToken.getRefreshToken())
+                .build(), tokenProvider.refreshTokenTtl());
         log.info("[reissue] 토큰 재발급 완료: {}", email);
 
         return GlobalResponse.ok(createTokenResponse(user, authenticationToken));
@@ -132,9 +195,54 @@ public class AuthService {
             throw new TokenInvalidException();
         }
 
-        tokenProvider.invalidateToken(accessToken);
+        String sessionId = tokenProvider.getSessionId(accessToken);
+        if (sessionId == null) {
+            tokenProvider.invalidateToken(accessToken);
+        } else {
+            // 이 기기의 세션만 끝내요. 다른 기기는 그대로 로그인되어 있어요.
+            sessionStore.find(sessionId).ifPresent(sessionStore::delete);
+            tokenProvider.blacklist(accessToken);
+        }
         log.info("[logout] 로그아웃 처리 완료");
 
+        return GlobalResponse.ok();
+    }
+
+    /** 요청의 Access Token이 속한 세션 아이디예요. 지금 쓰는 기기를 알아볼 때 써요. */
+    public String currentSessionId(String bearerToken) {
+        String accessToken = tokenProvider.resolveToken(bearerToken);
+        return accessToken == null ? null : tokenProvider.getSessionId(accessToken);
+    }
+
+    /** 로그인한 기기 목록이에요. 지금 쓰는 기기가 맨 앞이고, 나머지는 최근에 쓴 것부터예요. */
+    public GlobalResponse<List<SessionResponseDto>> getSessions(String email, String bearerToken) {
+        String current = currentSessionId(bearerToken);
+        return GlobalResponse.ok(sessionStore.list(email).stream()
+                .map(session -> SessionResponseDto.builder()
+                        .sessionId(session.sid())
+                        .deviceName(session.deviceName())
+                        .userAgent(session.userAgent())
+                        .createdAt(session.createdAt())
+                        .lastUsedAt(session.lastUsedAt())
+                        .current(session.sid().equals(current))
+                        .build())
+                .sorted(Comparator.comparing(SessionResponseDto::isCurrent).reversed()
+                        .thenComparing(SessionResponseDto::getLastUsedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList());
+    }
+
+    /**
+     * 다른 기기를 로그아웃시켜요. 그 세션을 지우면 그 기기의 토큰은 다음 요청부터 막혀요. 남의 세션은 없는 것과 같이 404예요.
+     */
+    public GlobalResponse<Void> revokeSession(String email, String sessionId) {
+        SessionStore.Session session = sessionStore.find(sessionId)
+                .filter(item -> Objects.equals(item.email(), email))
+                .orElseThrow(SessionNotFoundException::new);
+        sessionStore.delete(session);
+        if (session.refreshToken() != null) {
+            tokenProvider.blacklist(session.refreshToken());
+        }
+        log.info("[revokeSession] 다른 기기 로그아웃: {} {}", email, sessionId);
         return GlobalResponse.ok();
     }
 }
