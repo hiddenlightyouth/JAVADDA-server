@@ -30,7 +30,7 @@ public class CrawlHttp {
             "boards-api.greenhouse.io", "api-public.toss.im", "toss.im", "toss.tech",
             "careers.kakao.com", "tech.kakao.com", "career.woowahan.com", "techblog.woowahan.com",
             "recruit.navercorp.com", "d2.naver.com", "careers.linecorp.com", "techblog.lycorp.co.jp",
-            "career.greetinghr.com", "musinsacareers.com", "medium.com", "techblog.musinsa.com", "work24.go.kr");
+            "career.greetinghr.com", "musinsacareers.com", "medium.com", "techblog.musinsa.com", "work24.go.kr", "opendata.alio.go.kr");
 
     private final ObjectMapper objectMapper;
     private final HttpClient client = HttpClient.newBuilder()
@@ -44,7 +44,7 @@ public class CrawlHttp {
 
     /** 오류 기록과 로그에 인증키가 남지 않게 가려요. 오류는 관리자 화면에도 보여요. */
     static String masked(String url) {
-        return url == null ? "" : url.replaceAll("(?i)(authKey=)[^&]*", "$1***");
+        return url == null ? "" : url.replaceAll("(?i)(authKey=|serviceKey=)[^&]*", "$1***");
     }
 
     public static boolean allowed(String url) {
@@ -61,15 +61,29 @@ public class CrawlHttp {
     }
 
     public String get(String url, String accept) {
+        return send(HttpRequest.newBuilder(uriOf(url))
+                .header("Accept", accept)
+                .GET(), url);
+    }
+
+    /** 조건을 주소에 담고 POST로 부르는 API(공공기관 채용정보)를 불러요. 본문은 비어 있어도 JSON 형식이어야 받아 줘요. */
+    public JsonNode postJson(String url) {
+        String body = send(HttpRequest.newBuilder(uriOf(url))
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}")), url);
+        return json(body, url);
+    }
+
+    private static URI uriOf(String url) {
         if (!allowed(url)) {
             throw new CrawlException("허용하지 않은 주소: " + masked(url));
         }
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .timeout(TIMEOUT)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", accept)
-                .GET()
-                .build();
+        return URI.create(url);
+    }
+
+    private String send(HttpRequest.Builder builder, String url) {
+        HttpRequest request = builder.timeout(TIMEOUT).header("User-Agent", USER_AGENT).build();
         try {
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             try (InputStream body = response.body()) {
@@ -92,7 +106,10 @@ public class CrawlHttp {
     }
 
     public JsonNode getJson(String url) {
-        String body = get(url, "application/json");
+        return json(get(url, "application/json"), url);
+    }
+
+    private JsonNode json(String body, String url) {
         try {
             return objectMapper.readTree(body);
         } catch (RuntimeException e) {

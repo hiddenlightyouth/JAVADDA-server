@@ -115,7 +115,7 @@ public class PostingService {
     }
 
     /**
-     * 고용24 공고를 닫아요. 목록을 다 읽지 않아서 목록에 없다고 닫을 수 없으니, 마감이 지났거나
+     * 고용24와 공공기관 공고를 닫아요. 목록을 다 읽지 않아서 목록에 없다고 닫을 수 없으니, 마감이 지났거나
      * 마감일 없이 올린 지 오래된 공고를 닫아요. 닫은 수를 돌려줘요.
      */
     @Transactional
@@ -124,7 +124,7 @@ public class PostingService {
         LocalDateTime oldest = now.minusDays(maxOpenDays);
         int closed = 0;
         for (JobPosting posting : jobPostingRepository.findOpenWithCompany()) {
-            boolean board = posting.getOrigin() == PostingOrigin.CRAWL && posting.getSource() == PostingSource.WORKNET;
+            boolean board = posting.getOrigin() == PostingOrigin.CRAWL && posting.getSource() != PostingSource.COMPANY;
             boolean expired = posting.getDeadline() == null ? posting.getPostedAt().isBefore(oldest) : posting.getDeadline().isBefore(now);
             if (board && expired) {
                 posting.setClosedAt(now);
@@ -132,6 +132,14 @@ public class PostingService {
             }
         }
         return closed;
+    }
+
+    /** 그 기업에 같은 제목(띄어쓰기 무시)의 열린 공고가 있는지예요. 출처가 달라도 같은 공고를 두 번 올리지 않아요. */
+    @Transactional(readOnly = true)
+    public boolean hasOpenPosting(String companyId, String title) {
+        String wanted = title == null ? "" : title.replaceAll("\\s", "");
+        return jobPostingRepository.findAllByCompanyId(companyId).stream()
+                .anyMatch(posting -> posting.getClosedAt() == null && posting.getTitle().replaceAll("\\s", "").equals(wanted));
     }
 
     // ---------- API ----------

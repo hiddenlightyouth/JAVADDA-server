@@ -10,7 +10,8 @@ public enum CrawlKind {
     NAVER,
     LINE,
     GREETING,
-    WORK24;
+    WORK24,
+    ALIO;
 
     public boolean isBlog() {
         return this == BLOG_RSS;
@@ -18,6 +19,6 @@ public enum CrawlKind {
 
     /** 한 곳에서 여러 기업의 공고가 오는 출처예요. 기업은 공고마다 정해져서 출처에 기업이 없어요. */
     public boolean isBoard() {
-        return this == WORK24;
+        return this == WORK24 || this == ALIO;
     }
 }

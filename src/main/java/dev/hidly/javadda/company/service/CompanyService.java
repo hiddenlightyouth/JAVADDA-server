@@ -53,8 +53,8 @@ public class CompanyService {
         return id;
     }
 
-    static String boardCompanyId(RawPosting.Employer employer) {
-        String key = employer.key() == null || employer.key().isBlank() ? employer.name() : employer.key();
+    public static String boardCompanyId(RawPosting.Employer employer) {
+        String key = employer.key() == null || employer.key().isBlank() ? displayName(employer.name()) : employer.key();
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(key.strip().getBytes(StandardCharsets.UTF_8));
             return "w24-" + HexFormat.of().formatHex(hash, 0, 8);
