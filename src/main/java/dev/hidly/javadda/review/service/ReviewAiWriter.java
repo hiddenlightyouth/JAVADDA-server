@@ -91,6 +91,41 @@ public class ReviewAiWriter {
         });
     }
 
+    /**
+     * 사용자가 고쳐 쓴 문단 하나만 같은 관점으로 다시 읽어요. 태그와 코멘트를 돌려주고, AI가 답하지 못하면 비어 있어요.
+     * AI가 빠진 내용을 더해 여러 문단을 돌려주면 고쳐 쓴 글과 가장 비슷한 문단(빠졌어요가 아닌 첫 문단)을 써요.
+     */
+    public Optional<ReviewParagraphDto> recheck(DocType docType, AnalysisReport report, String text, List<String> blogPosts,
+                                                Optional<AiService.AiModel> model, Progress progress) {
+        JobPosting posting = report.getPosting();
+        Input input = new Input(
+                docType.getValue(),
+                new PostingInput(posting.getCompany().getName(), posting.getTitle(), posting.getSummary(), posting.getRequired(), posting.getPreferred()),
+                report.getGaps().stream().map(gap -> new GapInput(gap.getSkill(), gap.getKind().getValue(), gap.getRequirement().getValue())).toList(),
+                List.of(PiiMasker.mask(text)),
+                blogPosts);
+        return aiService.generate(model, "review", input, AiReview.class, 1500, progress, Math.min(text.length(), 600) + 900).flatMap(reply -> {
+            List<AiParagraph> items = reply.paragraphs() == null ? List.of() : reply.paragraphs().stream().filter(Objects::nonNull).toList();
+            Optional<AiParagraph> picked = items.stream()
+                    .filter(item -> item.tags() == null || !item.tags().contains("missing"))
+                    .findFirst()
+                    .or(() -> items.stream().findFirst());
+            return picked.map(item -> {
+                List<ParagraphTag> tags = (item.tags() == null ? List.<String>of() : item.tags()).stream()
+                        .map(ReviewAiWriter::tagOf)
+                        .filter(Objects::nonNull)
+                        .filter(tag -> tag != ParagraphTag.MISSING)
+                        .distinct()
+                        .toList();
+                return ReviewParagraphDto.builder()
+                        .text(text.strip())
+                        .tags(tags.isEmpty() ? List.of(ParagraphTag.FIX) : tags)
+                        .feedback(item.feedback() == null ? "" : item.feedback().strip())
+                        .build();
+            });
+        });
+    }
+
     private static ParagraphTag tagOf(String value) {
         try {
             return ApiEnum.from(ParagraphTag.class, value);

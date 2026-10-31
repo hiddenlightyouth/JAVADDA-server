@@ -13,6 +13,8 @@ import dev.hidly.javadda.resume.data.entity.Resume;
 import dev.hidly.javadda.resume.data.exception.ResumeNotFoundException;
 import dev.hidly.javadda.resume.service.ResumeService;
 import dev.hidly.javadda.review.data.dto.DocumentReviewResponseDto;
+import dev.hidly.javadda.review.data.dto.ReviewParagraphDto;
+import dev.hidly.javadda.review.data.enums.ParagraphTag;
 import dev.hidly.javadda.review.data.entity.DocumentReview;
 import dev.hidly.javadda.review.data.enums.DocType;
 import dev.hidly.javadda.review.data.repository.DocumentReviewRepository;
@@ -58,6 +60,62 @@ public class ReviewService {
     public GlobalResponse<DocumentReviewResponseDto> regenerateReview(String email, Long reportId, String docType, String aiModel,
                                                                       String progressId) {
         return getReview(email, reportId, docType, aiModel, progressId, true);
+    }
+
+    /**
+     * 사용자가 앱 안에서 고쳐 쓴 문단 하나만 다시 검증해요. 저장된 검증에서 그 문단의 글, 태그, 코멘트를 바꾸고 부합도를 다시 계산해서
+     * 검증 전체를 돌려줘요. AI가 답하지 못하면 숫자로 된 성과가 있는지만 보고 규칙으로 태그를 붙여요.
+     */
+    public GlobalResponse<DocumentReviewResponseDto> recheckParagraph(String email, Long reportId, String docType, String paragraphId,
+                                                                      String text, String aiModel, String progressId) {
+        DocType type = ApiEnum.from(DocType.class, docType);
+        Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
+        try {
+            progress.stage("preparing", 0, 10);
+            User user = authService.getUserEntity(email);
+            AnalysisReport report = reportService.getDoneReportEntity(user, reportId);
+            // AI가 실패해 규칙으로 만든 검증은 저장되지 않아요. 저장본이 없으면 지금 검증을 만들어 저장한 뒤 그 문단을 고쳐요.
+            DocumentReview saved = documentReviewRepository.findByReportIdAndDocType(report.getId(), type).orElseGet(() -> {
+                DocumentReviewResponseDto content = review(email, reportId, type, model, Progress.none(), false);
+                return documentReviewRepository.findByReportIdAndDocType(report.getId(), type).orElseGet(() -> documentReviewRepository.save(
+                        DocumentReview.builder().report(report).docType(type).content(content).createdAt(LocalDateTime.now()).build()));
+            });
+            List<String> blogTitles = blogService.findLatestPostTitles(report.getPosting().getCompany().getId(), 3);
+            progress.stage("reviewing", 10, 95);
+            ReviewParagraphDto checked = reviewAiWriter.recheck(type, report, text, blogTitles, model, progress)
+                    .orElseGet(() -> ReviewParagraphDto.builder()
+                            .text(text.strip())
+                            .tags(text.matches("(?s).*\\d.*") ? List.of(ParagraphTag.GOOD) : List.of(ParagraphTag.FIX))
+                            .feedback(text.matches("(?s).*\\d.*")
+                                    ? "성과가 숫자로 드러나서 좋아요. 공고의 필수 역량과 어떻게 이어지는지 한 문장 더하면 더 좋아요."
+                                    : "결과를 숫자로 보여주면 좋아요. 무엇을 바꿨고 얼마나 나아졌는지 전과 후를 나란히 적어 보세요.")
+                            .build());
+            checked.setId(paragraphId);
+
+            DocumentReviewResponseDto content = saved.getContent();
+            List<ReviewParagraphDto> paragraphs = content.getParagraphs().stream()
+                    .map(paragraph -> paragraph.getId().equals(paragraphId) ? checked : paragraph)
+                    .toList();
+            long good = paragraphs.stream().filter(paragraph -> paragraph.getTags().contains(ParagraphTag.GOOD)).count();
+            int fitScore = (int) Math.min(100, Math.round(report.getFitScore() * 0.6 + (double) good / Math.max(1, paragraphs.size()) * 40));
+            // 새 객체로 바꿔 넣어야 저장할 때 바뀐 것으로 알아요.
+            DocumentReviewResponseDto updated = DocumentReviewResponseDto.builder()
+                    .docType(content.getDocType())
+                    .fitScore(fitScore)
+                    .summary(content.getSummary())
+                    .paragraphs(paragraphs)
+                    .appealMore(content.getAppealMore())
+                    .reviewedAt(LocalDateTime.now())
+                    .build();
+            saved.setContent(updated);
+            documentReviewRepository.save(saved);
+            progress.complete();
+            return GlobalResponse.ok(updated);
+        } catch (RuntimeException e) {
+            progress.fail();
+            throw e;
+        }
     }
 
     private GlobalResponse<DocumentReviewResponseDto> getReview(String email, Long reportId, String docType, String aiModel,
