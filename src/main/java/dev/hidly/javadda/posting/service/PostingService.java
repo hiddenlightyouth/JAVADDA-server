@@ -134,6 +134,16 @@ public class PostingService {
         return closed;
     }
 
+    /** 그 기업의 열린 공고 제목과 소개예요. 기업을 분류할 때 읽어요. */
+    @Transactional(readOnly = true)
+    public List<String> openPostingTexts(String companyId, int limit) {
+        return jobPostingRepository.findAllByCompanyId(companyId).stream()
+                .filter(posting -> posting.getClosedAt() == null)
+                .limit(limit)
+                .map(posting -> posting.getTitle() + ": " + posting.getSummary())
+                .toList();
+    }
+
     /** 그 기업에 같은 제목(띄어쓰기 무시)의 열린 공고가 있는지예요. 출처가 달라도 같은 공고를 두 번 올리지 않아요. */
     @Transactional(readOnly = true)
     public boolean hasOpenPosting(String companyId, String title) {

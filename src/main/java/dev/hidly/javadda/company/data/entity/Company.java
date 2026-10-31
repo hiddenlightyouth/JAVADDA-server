@@ -1,7 +1,10 @@
 package dev.hidly.javadda.company.data.entity;
 
+import dev.hidly.javadda.company.data.enums.CompanyCategory;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -41,6 +44,11 @@ public class Company {
 
     @Column(length = 500)
     private String techBlog;
+
+    /** 사업 분류. 아직 분류하지 않았으면 비어 있어요. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private CompanyCategory category;
 
     /** 기업 버튼 줄의 순서 */
     @Column(nullable = false)

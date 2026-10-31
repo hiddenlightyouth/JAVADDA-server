@@ -5,6 +5,7 @@ import dev.hidly.javadda.company.data.dto.CompanyResponseDto;
 import dev.hidly.javadda.company.data.entity.Company;
 import dev.hidly.javadda.company.data.repository.CompanyRepository;
 import lombok.RequiredArgsConstructor;
+import dev.hidly.javadda.company.data.enums.CompanyCategory;
 import dev.hidly.javadda.crawl.service.source.RawPosting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +67,17 @@ public class CompanyService {
     /** (주)나 주식회사를 빼야 머리글자가 기업 이름의 첫 글자가 돼요. */
     static String displayName(String name) {
         return name == null ? "" : name.replaceAll("\\(주\\)|㈜|주식회사", "").strip();
+    }
+
+    /** 아직 분류하지 않은 기업이에요. 한 번에 50곳까지 돌려줘요. */
+    @Transactional(readOnly = true)
+    public List<Company> findUnclassified() {
+        return companyRepository.findTop50ByCategoryIsNullOrderByDisplayOrderAsc();
+    }
+
+    @Transactional
+    public void setCategory(String id, CompanyCategory category) {
+        companyRepository.findById(id).ifPresent(company -> company.setCategory(category));
     }
 
     private static String trim(String value, int max) {

@@ -1,109 +1,14 @@
 [
-  {
-    "id": "toss",
-    "name": "토스",
-    "initial": "T",
-    "logo": "/logos/toss.png",
-    "industry": "핀테크",
-    "site": "https://toss.im/company",
-    "techBlog": "https://toss.tech"
-  },
-  {
-    "id": "kakao",
-    "name": "카카오",
-    "initial": "K",
-    "logo": "/logos/kakao.png",
-    "industry": "플랫폼",
-    "site": "https://www.kakaocorp.com/page/",
-    "techBlog": "https://tech.kakao.com"
-  },
-  {
-    "id": "naver",
-    "name": "네이버",
-    "initial": "N",
-    "logo": "/logos/naver.png",
-    "industry": "포털",
-    "site": "https://www.navercorp.com",
-    "techBlog": "https://d2.naver.com"
-  },
-  {
-    "id": "woowa",
-    "name": "우아한형제들",
-    "initial": "우",
-    "logo": "/logos/woowa.png",
-    "industry": "푸드테크",
-    "site": "https://www.woowahan.com",
-    "techBlog": "https://techblog.woowahan.com"
-  },
-  {
-    "id": "coupang",
-    "name": "쿠팡",
-    "initial": "C",
-    "logo": "/logos/coupang.png",
-    "industry": "커머스",
-    "site": "https://www.aboutcoupang.com",
-    "techBlog": "https://medium.com/coupang-engineering"
-  },
-  {
-    "id": "line",
-    "name": "라인플러스",
-    "initial": "L",
-    "logo": "/logos/line.png",
-    "industry": "메신저",
-    "site": "https://www.linepluscorp.com",
-    "techBlog": "https://techblog.lycorp.co.jp/ko"
-  },
-  {
-    "id": "daangn",
-    "name": "당근",
-    "initial": "당",
-    "logo": "/logos/daangn.png",
-    "industry": "로컬 커뮤니티",
-    "site": "https://about.daangn.com",
-    "techBlog": "https://medium.com/daangn"
-  },
-  {
-    "id": "musinsa",
-    "name": "무신사",
-    "initial": "M",
-    "logo": "/logos/musinsa.png",
-    "industry": "패션 커머스",
-    "site": "https://www.musinsacareers.com/ko/home",
-    "techBlog": "https://techblog.musinsa.com"
-  },
-  {
-    "id": "dunamu",
-    "name": "두나무",
-    "initial": "D",
-    "logo": "/logos/dunamu.png",
-    "industry": "핀테크",
-    "site": "https://www.dunamu.com"
-  },
-  {
-    "id": "zigbang",
-    "name": "직방",
-    "initial": "Z",
-    "logo": "/logos/zigbang.png",
-    "industry": "프롭테크",
-    "site": "https://career.zigbang.com",
-    "techBlog": "https://medium.com/zigbang"
-  },
-  {
-    "id": "wanted",
-    "name": "원티드랩",
-    "initial": "W",
-    "logo": "/logos/wanted.png",
-    "industry": "HR 테크",
-    "site": "https://www.wantedlab.com",
-    "techBlog": "https://medium.com/wantedjobs"
-  },
-  {
-    "id": "bucketplace",
-    "name": "오늘의집",
-    "initial": "오",
-    "logo": "/logos/bucketplace.png",
-    "industry": "리빙 커머스",
-    "site": "https://www.bucketplace.com",
-    "techBlog": "https://www.bucketplace.com/culture/Tech/"
-  }
+  {"id": "toss", "name": "토스", "initial": "T", "logo": "/logos/toss.png", "industry": "핀테크", "site": "https://toss.im/company", "techBlog": "https://toss.tech", "category": "finance"},
+  {"id": "kakao", "name": "카카오", "initial": "K", "logo": "/logos/kakao.png", "industry": "플랫폼", "site": "https://www.kakaocorp.com/page/", "techBlog": "https://tech.kakao.com", "category": "service"},
+  {"id": "naver", "name": "네이버", "initial": "N", "logo": "/logos/naver.png", "industry": "포털", "site": "https://www.navercorp.com", "techBlog": "https://d2.naver.com", "category": "service"},
+  {"id": "woowa", "name": "우아한형제들", "initial": "우", "logo": "/logos/woowa.png", "industry": "푸드테크", "site": "https://www.woowahan.com", "techBlog": "https://techblog.woowahan.com", "category": "service"},
+  {"id": "coupang", "name": "쿠팡", "initial": "C", "logo": "/logos/coupang.png", "industry": "커머스", "site": "https://www.aboutcoupang.com", "techBlog": "https://medium.com/coupang-engineering", "category": "commerce"},
+  {"id": "line", "name": "라인플러스", "initial": "L", "logo": "/logos/line.png", "industry": "메신저", "site": "https://www.linepluscorp.com", "techBlog": "https://techblog.lycorp.co.jp/ko", "category": "service"},
+  {"id": "daangn", "name": "당근", "initial": "당", "logo": "/logos/daangn.png", "industry": "로컬 커뮤니티", "site": "https://about.daangn.com", "techBlog": "https://medium.com/daangn", "category": "service"},
+  {"id": "musinsa", "name": "무신사", "initial": "M", "logo": "/logos/musinsa.png", "industry": "패션 커머스", "site": "https://www.musinsacareers.com/ko/home", "techBlog": "https://techblog.musinsa.com", "category": "commerce"},
+  {"id": "dunamu", "name": "두나무", "initial": "D", "logo": "/logos/dunamu.png", "industry": "핀테크", "site": "https://www.dunamu.com", "category": "finance"},
+  {"id": "zigbang", "name": "직방", "initial": "Z", "logo": "/logos/zigbang.png", "industry": "프롭테크", "site": "https://career.zigbang.com", "techBlog": "https://medium.com/zigbang", "category": "service"},
+  {"id": "wanted", "name": "원티드랩", "initial": "W", "logo": "/logos/wanted.png", "industry": "HR 테크", "site": "https://www.wantedlab.com", "techBlog": "https://medium.com/wantedjobs", "category": "service"},
+  {"id": "bucketplace", "name": "오늘의집", "initial": "오", "logo": "/logos/bucketplace.png", "industry": "리빙 커머스", "site": "https://www.bucketplace.com", "techBlog": "https://www.bucketplace.com/culture/Tech/", "category": "commerce"}
 ]

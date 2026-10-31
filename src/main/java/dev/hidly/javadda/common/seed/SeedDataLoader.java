@@ -7,6 +7,7 @@ import dev.hidly.javadda.blog.data.repository.BlogDigestRepository;
 import dev.hidly.javadda.company.data.entity.Company;
 import dev.hidly.javadda.company.data.repository.CompanyRepository;
 import dev.hidly.javadda.posting.data.entity.JobPosting;
+import dev.hidly.javadda.company.data.enums.CompanyCategory;
 import dev.hidly.javadda.crawl.data.entity.CrawlSource;
 import dev.hidly.javadda.crawl.data.enums.CrawlKind;
 import dev.hidly.javadda.crawl.data.repository.CrawlSourceRepository;
@@ -65,7 +66,7 @@ public class SeedDataLoader implements ApplicationRunner {
     @Value("${seed.enabled:true}")
     private boolean enabled;
 
-    record CompanySeed(String id, String name, String initial, String logo, String industry, String site, String techBlog) {
+    record CompanySeed(String id, String name, String initial, String logo, String industry, String site, String techBlog, String category) {
     }
 
     record SkillSeed(String name, String axis, Double share, Integer change, List<String> aliases) {
@@ -113,10 +114,17 @@ public class SeedDataLoader implements ApplicationRunner {
     }
 
     private void seedCompanies() {
+        List<CompanySeed> seeds = read("companies.json", new TypeReference<>() {});
         if (companyRepository.count() > 0) {
+            // 이미 시드를 넣은 DB의 기업에도 분류를 채워요. 고쳐 둔 분류는 건드리지 않아요.
+            for (CompanySeed seed : seeds) {
+                companyRepository.findById(seed.id()).filter(company -> company.getCategory() == null).ifPresent(company -> {
+                    company.setCategory(CompanyCategory.from(seed.category()));
+                    companyRepository.save(company);
+                });
+            }
             return;
         }
-        List<CompanySeed> seeds = read("companies.json", new TypeReference<>() {});
         companyRepository.saveAll(IntStream.range(0, seeds.size()).mapToObj(index -> {
             CompanySeed seed = seeds.get(index);
             return Company.builder()
@@ -127,6 +135,7 @@ public class SeedDataLoader implements ApplicationRunner {
                     .industry(seed.industry())
                     .site(seed.site())
                     .techBlog(seed.techBlog())
+                    .category(CompanyCategory.from(seed.category()))
                     .displayOrder(index)
                     .build();
         }).toList());
