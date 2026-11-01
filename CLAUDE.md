@@ -136,6 +136,7 @@ CREATE TABLE login_history (
 | `POST /auth/signup` | 회원가입. 토큰과 이메일, 이름을 돌려줘요 |
 | `POST /auth/signin` | 로그인 |
 | `POST /auth/reissue` | Refresh Token으로 재발급 |
+| `POST /auth/app/token` `{ code, verifier, deviceName? }` | macOS 앱 로그인. 브라우저가 넘겨준 일회용 코드와 앱의 verifier로 새 세션 토큰을 받아요. 코드는 한 번만 쓰고, verifier의 SHA-256(base64url)이 코드의 challenge와 다르거나 코드가 없으면 401(C4011) |
 | `GET /config` | 서버가 지원하는 기능. 관리자, 피드백, 소셜 로그인, 탈퇴, 사용량은 아직 없어서 모두 false예요 |
 | `GET /companies` | 기업 목록(버튼 줄 순서) |
 | `GET /postings?query=&family=&career=&sort=` | 공고 목록. sort는 recent(기본), deadline, fit. 로그인했고 대표 이력서가 있으면 `fitScore`가 채워져요 |
@@ -147,6 +148,7 @@ CREATE TABLE login_history (
 
 | 메서드와 주소 | 하는 일 |
 | --- | --- |
+| `POST /auth/app/code` `{ challenge }` | macOS 앱으로 로그인을 넘길 일회용 코드(`{ code }`). challenge와 계정을 묶어 Redis(`app-code:코드`)에 5분 둬요 |
 | `POST /auth/logout` | 로그아웃. 이 기기의 세션만 끝내고 Access Token을 블랙리스트에 넣어요. 다른 기기는 그대로예요 |
 | `GET /auth/sessions` | 로그인한 기기(세션) 목록. 지금 쓰는 기기(`current`)가 맨 앞이고 나머지는 최근에 쓴 것부터예요 |
 | `DELETE /auth/sessions/{sessionId}` | 다른 기기 로그아웃시키기. 그 기기의 토큰은 다음 요청부터 막혀요. 남의 세션이나 없는 세션은 404(C4046) |
@@ -338,7 +340,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - 로그인하지 않은 진단: 이력서와 리포트 API는 로그인이 필요해서, 프론트엔드는 로그인하지 않았으면 서류를 올리거나 진단할 때 로그인 화면으로 보내요. 손님도 진단하게 하려면 브라우저 소유자 키(`X-Owner-Key`)로 손님 자료를 두고 로그인할 때 계정으로 옮기는 흐름이 필요해요.
 - 공고의 직군에 개발이 아닌 직무(`other`)가 생겼어요. 프론트엔드 `gap.ts`의 JobFamily와 FAMILY_NAMES에 other를 더해야 직군 이름이 보여요. 예상 질문은 other면 직군 공통 기출을 붙이지 않아요.
 - 프론트엔드는 이 서버의 API로 바뀌었어요(JAVADDA-frontend의 `src/lib/gap.ts`, `blogs.ts`). 사이드바는 공고 목록에 없는(닫힌) 공고의 리포트 제목을 못 그려서, `GET /reports`의 postingTitle과 companyName을 쓰게 바꿔야 해요.
-- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 앱 로그인 코드(`/auth/app/*`), 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 관리자(`/admin/*`, `/ai-usage/*`), 예전 채팅 옮기기(`/users/me/chats/claim`)
+- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 관리자(`/admin/*`, `/ai-usage/*`), 예전 채팅 옮기기(`/users/me/chats/claim`)
 - 실제 키로 AI 호출 확인: 개발할 때는 키가 없어서 OpenAI와 Claude 응답 모양을 흉내 낸 시험 서버로만 확인했어요. 운영 키로 한 번씩 불러 보고, 프롬프트의 결과 품질(숙련도 기준, 공고 걸러내기)을 표본으로 점검해요.
 - 두나무, 원티드랩, 오늘의집 공고 모으기. 오늘의집 블로그는 피드가 없어 HTML 목록을 읽어야 해요.
 - AI가 사전에 없는 스킬을 찾으면 레이더 축이 CS 기초로 잡혀요. 새 스킬을 `skill` 테이블에 축과 함께 더하는 흐름이 필요해요.

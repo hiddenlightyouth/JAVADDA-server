@@ -4,9 +4,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.common.security.SecurityUtil;
 import dev.hidly.javadda.common.web.ClientInfo;
+import dev.hidly.javadda.user.data.dto.request.AppCodeRequestDto;
+import dev.hidly.javadda.user.data.dto.request.AppTokenRequestDto;
 import dev.hidly.javadda.user.data.dto.request.ReissueRequestDto;
 import dev.hidly.javadda.user.data.dto.request.SignInRequestDto;
 import dev.hidly.javadda.user.data.dto.request.SignUpRequestDto;
+import dev.hidly.javadda.user.data.dto.response.AppCodeResponseDto;
 import dev.hidly.javadda.user.data.dto.response.SessionResponseDto;
 import dev.hidly.javadda.user.data.dto.response.TokenResponseDto;
 import dev.hidly.javadda.user.service.AuthService;
@@ -47,6 +50,18 @@ public class AuthController {
     @Operation(summary = "Refresh Token으로 토큰 재발급")
     public GlobalResponse<TokenResponseDto> reissue(@Valid @RequestBody ReissueRequestDto reissueRequestDto, HttpServletRequest request) {
         return authService.reissue(reissueRequestDto, ClientInfo.from(request));
+    }
+
+    @PostMapping("/app/code")
+    @Operation(summary = "macOS 앱으로 로그인을 넘길 일회용 코드 만들기")
+    public GlobalResponse<AppCodeResponseDto> createAppCode(@Valid @RequestBody AppCodeRequestDto appCodeRequestDto) {
+        return authService.createAppCode(SecurityUtil.getUsername(), appCodeRequestDto);
+    }
+
+    @PostMapping("/app/token")
+    @Operation(summary = "일회용 코드와 verifier로 macOS 앱 로그인")
+    public GlobalResponse<TokenResponseDto> signInWithAppCode(@Valid @RequestBody AppTokenRequestDto appTokenRequestDto, HttpServletRequest request) {
+        return authService.signInWithAppCode(appTokenRequestDto, ClientInfo.from(request));
     }
 
     @PostMapping("/logout")

@@ -59,6 +59,7 @@ public class SecurityConfiguration {
                                 "/api/v1/auth/signin",
                                 "/api/v1/auth/signup",
                                 "/api/v1/auth/reissue",
+                                "/api/v1/auth/app/token",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
                                 "/swagger-resources/**",

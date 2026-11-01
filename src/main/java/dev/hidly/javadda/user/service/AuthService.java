@@ -1,18 +1,23 @@
 package dev.hidly.javadda.user.service;
 
+import dev.hidly.javadda.common.redis.RedisService;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.common.security.AuthenticationToken;
 import dev.hidly.javadda.common.security.JwtTokenProvider;
 import dev.hidly.javadda.common.security.SessionStore;
 import dev.hidly.javadda.common.web.ClientInfo;
 import dev.hidly.javadda.common.security.exception.TokenInvalidException;
+import dev.hidly.javadda.user.data.dto.request.AppCodeRequestDto;
+import dev.hidly.javadda.user.data.dto.request.AppTokenRequestDto;
 import dev.hidly.javadda.user.data.dto.request.ReissueRequestDto;
 import dev.hidly.javadda.user.data.dto.request.SignInRequestDto;
 import dev.hidly.javadda.user.data.dto.request.SignUpRequestDto;
+import dev.hidly.javadda.user.data.dto.response.AppCodeResponseDto;
 import dev.hidly.javadda.user.data.dto.response.SessionResponseDto;
 import dev.hidly.javadda.user.data.dto.response.TokenResponseDto;
 import dev.hidly.javadda.user.data.entity.LoginHistory;
 import dev.hidly.javadda.user.data.entity.User;
+import dev.hidly.javadda.user.data.exception.AppCodeInvalidException;
 import dev.hidly.javadda.user.data.exception.EmailDuplicationException;
 import dev.hidly.javadda.user.data.exception.PasswordInvalidException;
 import dev.hidly.javadda.user.data.exception.SessionNotFoundException;
@@ -28,7 +33,13 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -39,11 +50,16 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class AuthService {
+    private static final String APP_CODE_PREFIX = "app-code:";
+    private static final Duration APP_CODE_TTL = Duration.ofMinutes(5);
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final SessionStore sessionStore;
     private final LoginHistoryRepository loginHistoryRepository;
+    private final RedisService redisService;
 
     @Transactional(readOnly = true)
     public User getUserEntity(String email) {
@@ -185,6 +201,50 @@ public class AuthService {
         log.info("[reissue] 토큰 재발급 완료: {}", email);
 
         return GlobalResponse.ok(createTokenResponse(user, authenticationToken));
+    }
+
+    /**
+     * 브라우저에서 로그인한 사람이 macOS 앱으로 로그인을 넘길 때 쓰는 일회용 코드예요(PKCE).
+     * 앱이 보낸 challenge와 계정을 코드에 묶어 5분 동안 두고, 브라우저는 이 코드를 앱 주소(javadda://auth)로 넘겨요.
+     */
+    public GlobalResponse<AppCodeResponseDto> createAppCode(String email, AppCodeRequestDto request) {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        String code = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        redisService.setValues(APP_CODE_PREFIX + code, request.getChallenge().strip() + " " + email, APP_CODE_TTL);
+        log.info("[createAppCode] 앱 로그인 코드 발급: {}", email);
+        return GlobalResponse.ok(AppCodeResponseDto.builder().code(code).build());
+    }
+
+    /**
+     * 앱이 일회용 코드와 verifier로 로그인해요. 코드는 읽자마자 지워서 한 번만 쓰고, verifier의 SHA-256이 challenge와 같아야 해요.
+     * 앱의 세션은 브라우저와 따로 새로 만들어요.
+     */
+    @Transactional
+    public GlobalResponse<TokenResponseDto> signInWithAppCode(AppTokenRequestDto request, ClientInfo client) {
+        Object stored = redisService.getAndDelete(APP_CODE_PREFIX + request.getCode());
+        if (stored == null) {
+            log.error("[signInWithAppCode] 없거나 이미 쓴 코드");
+            throw new AppCodeInvalidException();
+        }
+        String[] parts = stored.toString().split(" ", 2);
+        if (parts.length != 2 || !challengeMatches(request.getVerifier(), parts[0])) {
+            log.error("[signInWithAppCode] verifier가 challenge와 맞지 않음");
+            throw new AppCodeInvalidException();
+        }
+        User user = getUserEntity(parts[1]);
+        AuthenticationToken authenticationToken = startSession(user, request.getDeviceName(), client);
+        return GlobalResponse.ok(createTokenResponse(user, authenticationToken));
+    }
+
+    private static boolean challengeMatches(String verifier, String challenge) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.UTF_8));
+            String expected = Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+            return MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII), challenge.getBytes(StandardCharsets.US_ASCII));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     public GlobalResponse<Void> logout(String bearerToken) {

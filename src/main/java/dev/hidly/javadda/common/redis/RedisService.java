@@ -29,6 +29,11 @@ public class RedisService {
         return values.get(key);
     }
 
+    /** 값을 읽으면서 바로 지워요. 한 번만 쓰는 코드를 두 요청이 같이 쓰지 못하게 해요. */
+    public Object getAndDelete(String key) {
+        return values.getAndDelete(key);
+    }
+
     public void deleteValues(String key) {
         redisTemplate.delete(key);
     }
