@@ -23,6 +23,8 @@ public class ServerConfigResponseDto {
     private boolean socialUnlink;
     private boolean withdraw;
     private boolean usage;
+    /** GitHub 계정 연결(이력서 만들기)에 쓰는 OAuth App의 Client ID. 연결을 켜 두지 않았으면 null이에요. 로그인용 githubClientId와 따로예요. */
+    private String githubConnectClientId;
     /** 고를 수 있는 AI 모델과 기본 모델 */
     private AiConfigResponseDto ai;
 }

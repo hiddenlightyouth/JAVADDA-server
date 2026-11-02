@@ -10,6 +10,7 @@
 
 - 기업과 공고: 기업 12곳, 공고 22개, 필수와 우대 역량, 검색과 직군, 경력 필터, 최신순, 마감 임박순, 적합도순 정렬
 - 이력서: PDF 파일이나 GitHub, 노션 링크를 AI가 읽어 역량(이름, 숙련도 1에서 5, 근거 문장)과 문단을 뽑아 계정에 저장, 대표 이력서 하나
+- GitHub 연결: 계정에 GitHub 계정을 OAuth(repo 권한)로 연결하고, 비공개까지 내 레포를 골라 레포마다 이력서의 프로젝트 경험(포트폴리오)과 역량을 AI가 써요. 예전 Lofy(WhoIsLoafing)의 이력서 만들기를 옮겼어요
 - 진단 리포트: `POST /reports` 202와 `GET /reports/{id}` 폴링. 숫자(적합도, 점수 구성, 레이더, 갭 종류, 12주 요구 변화)는 규칙으로, 글(해설, 갭 근거, 보완 방법, 예상 질문)은 AI가 써요
 - 서류 검증: AI가 자기소개서, 이력서, 포트폴리오 관점으로 문단마다 태그와 피드백
 - 면접: AI가 만든 예상 질문과 글로 답한 연습 답변의 AI 채점
@@ -56,7 +57,8 @@ src/main/java/dev/hidly/javadda/
   company/         기업 목록
   skill/           스킬 사전(Skill: 이름, 레이더 축, 시장 비율과 변화, 별칭), 강의(Course), 표기를 모으고 축과 강의를 찾는 표(SkillDictionary), 역량 이름 추천
   posting/         공고(JobPosting), 목록과 검색, 적합도 계산(FitCalculator)
-  resume/          서류(Resume), PDF와 링크 읽기(ResumeTextReader), AI로 역량과 문단 뽑기(ResumeAiAnalyzer), 규칙으로 뽑기(ResumeAnalyzer, AI를 못 쓸 때), 대표 이력서
+  resume/          서류(Resume), PDF와 링크 읽기(ResumeTextReader), AI로 역량과 문단 뽑기(ResumeAiAnalyzer), 규칙으로 뽑기(ResumeAnalyzer, AI를 못 쓸 때), 대표 이력서, GitHub 레포로 프로젝트 경험 쓰기(ResumeProjectWriter)
+  github/          GitHub 계정 연결(GithubConnection, GithubService), 토큰 암호화(GithubTokenCipher), 연결한 토큰으로 부르기(GithubClient), 레포 하나의 재료 모으기(GithubRepoMaterials)
   report/          리포트(AnalysisReport), 진단 시작과 재진단(ReportService), 뒤에서 계산(ReportGenerator), 계산 규칙(ReportCalculator), AI로 글 쓰기(ReportAiWriter)
   review/          서류 검증. AI(ReviewAiWriter)가 쓴 것은 저장해 두고(DocumentReview), 못 쓰면 규칙(DocumentReviewer)
   interview/       예상 질문과 연습 채점. AI(InterviewAiWriter), 규칙(QuestionGenerator, AnswerGrader), 리포트마다 저장한 질문(InterviewQuestionSet), 연습 답변(PracticeAnswer)
@@ -69,7 +71,7 @@ src/main/resources/
   application-local.yml    로컬(ddl-auto update, SQL 로그)
   application-prod.yml     운영(ddl-auto validate, 값은 모두 환경 변수)
   seed/                    companies, skills, courses, postings, blogs, crawl-sources JSON. 앞의 다섯은 프론트엔드 목 자료에서 옮겼어요
-  ai/prompts/이름.md       AI 프롬프트(resume, report, review, questions, answer, posting, blog-post, blog-digest)
+  ai/prompts/이름.md       AI 프롬프트(resume, github-project, report, review, questions, answer, posting, blog-post, blog-digest)
   ai/schemas/이름.json     AI 답의 JSON Schema. 모든 속성은 required이고 additionalProperties는 false예요(두 공급자의 strict 규칙)
 ```
 
@@ -158,6 +160,11 @@ CREATE TABLE login_history (
 | `GET /resumes/{id}` | 서류 하나 |
 | `POST /resumes` (multipart `file`) | PDF 올리기. 10MB까지, `.pdf`이고 내용이 PDF여야 해요. AI가 읽느라 1분 가까이 걸릴 수 있어요 |
 | `POST /resumes/link` `{ link }` | GitHub나 노션 링크 올리기 |
+| `POST /resumes/github` `{ repos: ["소유자/레포"] }` | 연결한 GitHub 계정의 레포(비공개 포함, 1개에서 3개)로 서류 만들기. 레포마다 AI를 한 번씩 불러서 1분이 넘게 걸릴 수 있어요. 연결하지 않았으면 404(C4047), 볼 수 없는 레포면 404(C4048) |
+| `GET /github/connection` | 연결한 GitHub 계정(`connected`, `login`, `name`, `avatarUrl`, `privateAccess`, `connectedAt`). 연결하지 않았으면 connected만 false |
+| `POST /github/connection` `{ code, redirectUri }` | GitHub 인가 코드로 연결(이미 있으면 바꿔요). 코드를 바꾸지 못하면 400(C4005) |
+| `DELETE /github/connection` | 연결 끊기. GitHub에 준 권한도 거둬요 |
+| `GET /github/repos` | 연결한 계정이 볼 수 있는 레포(내 것, 협업, 조직, 비공개 포함) 300개까지, 최근에 푸시한 것부터. 항목은 `fullName`, `name`, `owner`, `description`, `language`, `privateRepo`, `fork`, `archived`, `stars`, `pushedAt`, `url` |
 | `PUT /resumes/{id}/skills` `{ skills: [{ name, level, evidence }] }` | 역량 고치기. 이름은 하나의 표기로 모아요 |
 | `PUT /resumes/{id}/primary` | 대표 이력서로 정하기 |
 | `DELETE /resumes/{id}` | 서류 지우기. 대표면 남은 것 중 가장 최근 것이 대표가 돼요 |
@@ -181,7 +188,7 @@ CREATE TABLE login_history (
 | `POST /admin/crawl?target=all` | 공고와 블로그를 바로 모아요(202). target은 all, postings, blogs. 이미 돌고 있으면 409(C4093) |
 | `GET /admin/crawl/sources` | 모으는 곳과 마지막 결과(때, 더한 수, 오류) |
 
-AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
+AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
 
 ## AI
 
@@ -196,6 +203,7 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POS
 - 호출(`AiHttp`): 429와 5xx는 한 번 더 보내고, 시간 제한은 `AI_TIMEOUT_SECONDS`(기본 90초)예요. OpenAI는 `status`가 completed가 아니거나 refusal이면, Claude는 `stop_reason`이 refusal이나 max_tokens면 실패로 봐요.
 - 기록: 호출마다 `ai_call`에 공급자, 모델, 용도, 토큰 수, 걸린 시간, 성공, 오류를 남겨요. 서류 원문과 답은 남기지 않아요.
 - 이력서(`ResumeAiAnalyzer`): 원문(3만 자까지, 개인정보 가림)과 스킬 사전의 이름을 보내고 역량만 받아요. 문단은 규칙으로 나눠요. 이름은 사전으로 한 번 더 모으고, 같은 스킬은 숙련도가 높은 것을 남겨요. 근거 문장이 원문에 없으면(띄어쓰기를 빼고 비교) 근거를 비우고 숙련도를 2까지 낮춰요. 서류의 `analyzedBy`에 모델 아이디나 rules가 남아요.
+- GitHub 이력서(`ResumeProjectWriter`, 프롬프트 `github-project`): 레포마다 재료(`GithubRepoMaterials`: 레포 정보와 주제, 언어 비율, 폴더 두 단계, README 6000자, 의존성 파일 다섯 개, 참여자, 내 커밋 80개와 PR 40개, 팀의 최근 커밋과 PR)를 개인정보를 가려 보내고, 이름, 한 줄 소개, 요약, 역할, 기술 스택, 문제 해결 경험(문제, 원인, 개선, 효과, 판단), 역량을 받아요. 예전 Lofy의 이력서 만들기 프롬프트를 옮겼어요. 팀이나 개인(참여자 둘 이상이면 team)과 기간(만든 달부터 마지막 푸시, 30일 안이면 진행 중)은 서버가 정해요. 역량 이름이 재료와 스택 어디에도 없으면 숙련도를 2까지 낮추고, 근거 앞에 레포 이름을 붙여요. 레포끼리 같은 역량은 숙련도가 높은 것을 남겨요. 프로젝트는 서류의 `projects`(JSON)에 두고, 서류 검증과 예상 질문이 읽도록 문단(제목 줄, 맡은 역할, 기술 스택, 문제 해결 경험마다 한 문단)으로도 풀어 둬요. AI가 없으면 레포 설명과 언어, 스킬 사전으로 채우고 문제 해결 경험은 비워요.
 - 리포트(`ReportAiWriter`): 규칙 계산이 끝난 뒤 공고, 서류, 갭(종류 포함)을 보내 해설과 갭마다 근거, 보완 방법(부족과 보완만), 어필 포인트와 주의(강점만), 예상 질문 둘을 받아요. 점수와 갭 종류는 바꾸지 않아요. 비거나 모자란 칸은 규칙의 글을 둬요.
 - 서류 검증(`ReviewAiWriter`): 관점(docType), 공고, 갭, 문단 여덟 개, 기술 블로그 최근 글 제목 셋을 보내요. 부합도는 규칙대로(리포트 적합도 60%, 좋아요 문단 비율 40%) 계산해요. AI가 쓴 검증은 `document_review`에 리포트와 문서 종류마다 저장하고 다시 써요.
 - 예상 질문(`InterviewAiWriter`): 질문을 확률 순서로 14개까지 받아 `q-1`부터 아이디를 붙이고 `interview_question_set`에 저장해요. 규칙으로 만든 질문도 저장해서 연습 답변이 늘 같은 아이디로 찾아요. 확률은 0에서 1로 자르고, 모르는 유형은 tech, 모르는 출처는 corpus로 봐요.
@@ -206,10 +214,10 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /reports`, `POS
 
 AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진행률을 남겨요(`progress` 도메인).
 
-- 동기 요청(`POST /resumes`, `POST /resumes/link`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`): 화면이 `X-Progress-Id` 헤더(`[A-Za-z0-9-]{8,64}`)를 붙이면, 요청이 끝날 때까지 `GET /progress/{id}`로 `{ progress, stage, status }`를 물어요. 계정마다 따로 둬서 남의 진행률은 읽을 수 없고, 시작 전이면 0%, waiting이에요.
+- 동기 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`): 화면이 `X-Progress-Id` 헤더(`[A-Za-z0-9-]{8,64}`)를 붙이면, 요청이 끝날 때까지 `GET /progress/{id}`로 `{ progress, stage, status }`를 물어요. 계정마다 따로 둬서 남의 진행률은 읽을 수 없고, 시작 전이면 0%, waiting이에요.
 - 리포트: `GET /reports/{id}`에 `progress`와 `stage`가 붙어요. done이면 100, done이에요.
 - 저장: Redis `progress:user:이메일:아이디`, `progress:report:아이디`에 15분 동안 둬요. 서버가 여러 대여도 같은 값이에요. 1% 이상 바뀌거나 단계가 바뀔 때만 써요.
-- 계산(`Progress`): 단계마다 구간을 정해요. 이력서는 reading 0에서 12(링크는 15), analyzing 92까지, saving 99까지. 리포트는 queued 0에서 5, preparing 10, calculating 20, writing 96, saving 99. 서류 검증은 preparing 8, reviewing 97. 예상 질문은 preparing 8, writingQuestions 98. 채점은 질문이 없으면 writingQuestions 5에서 50을 먼저 하고 grading 97까지예요. 끝나면 100, done이고 실패하면 status가 failed예요. 진행률은 줄지 않아요.
+- 계산(`Progress`): 단계마다 구간을 정해요. 이력서는 reading 0에서 12(링크는 15), analyzing 92까지, saving 99까지. GitHub 이력서는 reading 20까지(레포를 하나 읽을 때마다), analyzing 92까지를 레포 수로 나누고, saving 99까지. 리포트는 queued 0에서 5, preparing 10, calculating 20, writing 96, saving 99. 서류 검증은 preparing 8, reviewing 97. 예상 질문은 preparing 8, writingQuestions 98. 채점은 질문이 없으면 writingQuestions 5에서 50을 먼저 하고 grading 97까지예요. 끝나면 100, done이고 실패하면 status가 failed예요. 진행률은 줄지 않아요.
 - AI 단계 안(`AiService.generate`): AI 답을 스트림으로 받아요(OpenAI `stream: true`의 `response.output_text.delta`, Claude `stream: true`의 `content_block_delta`). 첫 글자가 오기 전(모델이 생각하는 동안)은 단계의 25%까지 시간에 따라 천천히 오르고, 글자가 오기 시작하면 받은 글자 수를 어림한 답 길이(expectedChars)로 나눠 채워요. 어림한 길이는 이력서가 원문 길이, 리포트가 갭 수, 서류 검증이 문단 길이, 질문이 3600자, 채점이 1500자예요. 실제 답이 더 짧으면 끝에서 한 번에 100%로 가요.
 - 일반 응답: `/api/*` 응답은 다 만든 뒤에 `Content-Length`와 `ETag`를 붙여요(`ShallowEtagHeaderFilter`, `common/web`). 화면은 받은 바이트를 Content-Length로 나눠 불러오는 정도를 퍼센트로 보여주고, 같은 응답이면 304로 다시 받지 않아요.
 - 스트림은 이벤트를 받기 전 429, 5xx, 연결 오류면 한 번 더 보내고, 전체 시간이 `AI_TIMEOUT_SECONDS`(기본 180초)를 넘으면 끊어요.
@@ -236,6 +244,32 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
   `ALTER TABLE crawl_source MODIFY kind ENUM('ALIO','BLOG_RSS','GREENHOUSE','GREETING','KAKAO','LINE','NAVER','TOSS','WOOWA','WORK24') NOT NULL;`
   `ALTER TABLE job_posting MODIFY source ENUM('COMPANY','PUBLIC','WORKNET') NOT NULL;`
 - 채용 페이지의 모양이 바뀌면 그 회사의 `source/*Source`만 고쳐요. 새 회사는 구현을 더하거나(같은 Greenhouse, 그리팅이면 시드에 한 줄) `crawl_source`에 줄을 더해요.
+
+## GitHub 연결
+
+- 연결: 화면이 GitHub 권한 화면(`scope=repo read:user`)으로 보내고, 돌아온 인가 코드를 `POST /github/connection`으로 보내요. 서버가 Client Secret으로 토큰을 바꾸고 `/user`를 읽어 `github_connection`에 계정마다 하나 저장해요. 토큰은 AES-GCM으로 암호화하고 응답에 내보내지 않아요(`GithubTokenCipher`).
+- 레포를 읽을 때 GitHub가 401이면(사용자가 GitHub에서 권한을 거뒀으면) 연결을 지우고 404(C4047)예요. 화면은 다시 연결하라고 해요. 끊기(`DELETE`)는 GitHub에 준 권한(`DELETE /applications/{client_id}/grant`)도 거둬요. 실패해도 연결은 지워요.
+- OAuth App의 repo 권한은 읽기와 쓰기가 같이 들어 있어요(GitHub가 읽기만 따로 주지 않아요). 서버는 GET만 부르고, 쓰기 권한이 걱정되면 읽기 전용 권한을 고를 수 있는 GitHub App으로 옮겨요.
+- 조직의 레포는 조직이 OAuth App 접근을 막아 두었으면 목록에 나오지 않아요. 조직 관리자가 허락해야 해요.
+- 운영 DB는 `ddl-auto: validate`라서 배포 전에 아래를 먼저 실행해요.
+
+```sql
+CREATE TABLE github_connection (
+  id bigint NOT NULL AUTO_INCREMENT,
+  access_token varchar(1000) NOT NULL,
+  avatar_url varchar(500) DEFAULT NULL,
+  connected_at datetime(6) NOT NULL,
+  github_id bigint NOT NULL,
+  login varchar(100) NOT NULL,
+  name varchar(255) DEFAULT NULL,
+  scopes varchar(255) DEFAULT NULL,
+  user_id bigint NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_github_connection_user (user_id),
+  CONSTRAINT fk_github_connection_user FOREIGN KEY (user_id) REFERENCES user (id)
+);
+ALTER TABLE resume ADD COLUMN projects LONGTEXT NULL;
+```
 
 ## 진단 흐름과 계산 규칙
 
@@ -278,7 +312,9 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 | `JWT_ACCESS_TOKEN_EXPIRE_TIME`, `JWT_REFRESH_TOKEN_EXPIRE_TIME` | 토큰 만료(ms). 기본 1시간, 7일 |
 | `CORS_ALLOWED_ORIGINS` | 프론트엔드 주소(쉼표로 여러 개) |
 | `SEED_ENABLED` (선택) | 시드 자료 넣기. 기본 true |
-| `GITHUB_TOKEN` (선택) | GitHub API 토큰. 읽기 권한만 있으면 돼요 |
+| `GITHUB_TOKEN` (선택) | GitHub API 토큰. 읽기 권한만 있으면 돼요. 링크로 올린 공개 레포를 읽을 때만 써요 |
+| `GITHUB_CONNECT_CLIENT_ID`, `GITHUB_CONNECT_CLIENT_SECRET` (선택) | GitHub 계정 연결에 쓰는 OAuth App. 둘 다 있어야 `/config`의 `githubConnectClientId`가 채워지고 연결이 켜져요. 로그인용 OAuth App과 따로 만들고, Authorization callback URL은 사이트 주소(https://javadda.hidly.dev, 로컬은 http://localhost:5173)로 둬요. 화면은 그 아래 주소(`/app/resume/new`, macOS 앱은 `/resume/new`)로 돌아와요 |
+| `GITHUB_TOKEN_SECRET` (선택) | 연결한 GitHub 토큰을 DB에 암호화해 두는 키(Base64, 32바이트). 비우면 JWT 서명 키에서 만들어요. 바꾸면 이미 연결한 계정은 다시 연결해야 해요 |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` (선택) | AI 공급자 키. 하나도 없으면 규칙으로만 계산해요 |
 | `AI_DEFAULT_MODEL` (선택) | 기본 모델. 기본 gpt-6.1-sol |
 | `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL` (선택) | 공급자 주소. 프록시나 시험용 서버를 쓸 때만 바꿔요 |
@@ -326,6 +362,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - 서버 기능 조회(/config)
 - 기업 목록, 공고 목록과 검색과 정렬(적합도 포함), 공고 하나
 - PDF, GitHub, 노션 서류 올리기와 역량, 문단 뽑기, 역량 고치기, 대표 이력서, 서류 지우기
+- GitHub 계정 연결(비공개 레포 포함)과 고른 레포로 이력서와 포트폴리오 만들기
 - 진단 리포트(202와 폴링), 재진단, 내 리포트 목록, 지우기
 - 서류 검증(자기소개서, 이력서, 포트폴리오), 예상 면접 질문, 연습 답변 채점
 - 보완 계획, 면접 노트, 역량 이름 추천, 기술 블로그 요약
@@ -351,4 +388,6 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - 모으기 실패 알림(lastError가 이어지면)
 - DB 마이그레이션(Flyway 같은 것). 운영 프로필은 `ddl-auto: validate`라 테이블을 따로 만들어야 해요
 - 리포트 계산이 실패하거나 서버가 내려가 pending으로 남은 리포트를 다시 계산하기
+- GitHub 연결은 실제 OAuth App으로 아직 확인하지 않았어요. 운영과 로컬의 OAuth App을 만들고 키를 넣은 뒤 연결, 레포 목록, 이력서 만들기를 한 번씩 확인해요.
+- GitHub 이력서의 프로젝트 경험을 항목마다 고치기(더 짧게, 수치 넣기 등, 예전 Lofy의 `/portfolio/resume/revise`)와 포트폴리오 항목 글(`/portfolio`)은 아직 옮기지 않았어요.
 - 테스트 코드

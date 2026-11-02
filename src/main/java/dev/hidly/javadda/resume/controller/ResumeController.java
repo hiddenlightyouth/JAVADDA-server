@@ -2,6 +2,7 @@ package dev.hidly.javadda.resume.controller;
 
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.common.security.SecurityUtil;
+import dev.hidly.javadda.resume.data.dto.ResumeGithubRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeLinkRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeResponseDto;
 import dev.hidly.javadda.resume.data.dto.ResumeShelfResponseDto;
@@ -58,6 +59,14 @@ public class ResumeController {
                                                         @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
                                                         @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
         return resumeService.uploadLink(SecurityUtil.getUsername(), resumeLinkRequestDto, aiModel, progressId);
+    }
+
+    @PostMapping("/github")
+    @Operation(summary = "연결한 GitHub 계정의 레포(비공개 포함, 3개까지)로 이력서와 포트폴리오 만들기")
+    public GlobalResponse<ResumeResponseDto> createFromGithub(@Valid @RequestBody ResumeGithubRequestDto resumeGithubRequestDto,
+                                                              @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                              @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return resumeService.createFromGithub(SecurityUtil.getUsername(), resumeGithubRequestDto, aiModel, progressId);
     }
 
     @PutMapping("/{id}/skills")

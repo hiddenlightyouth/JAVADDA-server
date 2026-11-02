@@ -2,9 +2,15 @@ package dev.hidly.javadda.resume.service;
 
 import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.response.GlobalResponse;
+import dev.hidly.javadda.github.data.exception.GithubRepoNotFoundException;
+import dev.hidly.javadda.github.service.GithubRepoMaterials;
+import dev.hidly.javadda.github.service.GithubService;
 import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.progress.service.ProgressService;
+import dev.hidly.javadda.resume.data.dto.ResumeGithubRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeLinkRequestDto;
+import dev.hidly.javadda.resume.data.dto.ResumeProblemDto;
+import dev.hidly.javadda.resume.data.dto.ResumeProjectDto;
 import dev.hidly.javadda.resume.data.dto.ResumeResponseDto;
 import dev.hidly.javadda.resume.data.dto.ResumeShelfResponseDto;
 import dev.hidly.javadda.resume.data.dto.ResumeSkillDto;
@@ -26,8 +32,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -44,6 +54,9 @@ public class ResumeService {
     private final AiService aiService;
     private final ProgressService progressService;
     private final SkillService skillService;
+    private final GithubService githubService;
+    private final GithubRepoMaterials githubRepoMaterials;
+    private final ResumeProjectWriter resumeProjectWriter;
 
     // ---------- 다른 도메인이 쓰는 조회 ----------
 
@@ -125,6 +138,129 @@ public class ResumeService {
         log.info("[uploadLink] 링크 서류 등록: {} ({}개 역량, {})", email, resume.getSkills().size(), resume.getAnalyzedBy());
 
         return GlobalResponse.ok(ResumeResponseDto.from(resume));
+    }
+
+    /**
+     * 연결한 GitHub 계정으로 고른 레포(비공개 포함, 3개까지)를 읽고, 레포마다 이력서의 프로젝트 경험과 역량을 AI로 써서 서류 하나로 저장해요.
+     * 레포마다 AI를 한 번씩 불러서 1분이 넘게 걸릴 수 있어요. 진행률은 reading(재료 모으기) 0에서 20, analyzing 92까지(레포마다 나눠요), saving 99까지예요.
+     */
+    public GlobalResponse<ResumeResponseDto> createFromGithub(String email, ResumeGithubRequestDto request, String aiModel, String progressId) {
+        Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
+        User user = authService.getUserEntity(email);
+        List<String> repos = new ArrayList<>();
+        Map<String, Boolean> seen = new LinkedHashMap<>();
+        for (String repo : request.getRepos()) {
+            String name = repo == null ? "" : repo.strip();
+            if (!GithubRepoMaterials.isRepoName(name)) {
+                progress.fail();
+                throw new GithubRepoNotFoundException();
+            }
+            if (seen.putIfAbsent(name.toLowerCase(Locale.ROOT), true) == null) {
+                repos.add(name);
+            }
+        }
+
+        Resume resume = tracked(progress, () -> {
+            progress.stage("reading", 0, 20);
+            GithubMaterials collected = githubService.withSession(user, session -> {
+                List<GithubRepoMaterials.Material> materials = new ArrayList<>();
+                for (String repo : repos) {
+                    materials.add(githubRepoMaterials.collect(session, repo));
+                    progress.fraction((double) materials.size() / repos.size());
+                }
+                return new GithubMaterials(session.login(), materials);
+            });
+
+            List<ResumeProjectDto> projects = new ArrayList<>();
+            Map<String, ResumeSkillDto> skills = new LinkedHashMap<>();
+            boolean byAi = false;
+            for (int index = 0; index < collected.materials().size(); index++) {
+                int size = collected.materials().size();
+                progress.stage("analyzing", 20 + 72 * index / size, 20 + 72 * (index + 1) / size);
+                ResumeProjectWriter.Result written = resumeProjectWriter.write(collected.materials().get(index), model, progress);
+                projects.add(written.project());
+                byAi |= written.byAi();
+                for (ResumeSkillDto skill : written.skills()) {
+                    skills.merge(skill.getName(), skill, (a, b) -> a.getLevel() >= b.getLevel() ? a : b);
+                }
+            }
+            progress.stage("saving", 92, 99);
+            if (skills.isEmpty() && projects.stream().allMatch(project -> project.getProblems().isEmpty())) {
+                throw new ResumeParseFailedException();
+            }
+
+            String name = projects.size() == 1
+                    ? projects.getFirst().getName()
+                    : projects.getFirst().getName() + " 외 " + (projects.size() - 1) + "개 프로젝트";
+            String link = projects.size() == 1 ? projects.getFirst().getUrl() : "https://github.com/" + collected.login();
+            return resumeRepository.save(
+                    Resume.builder()
+                            .user(user)
+                            .name(name.length() <= MAX_NAME ? name : name.substring(0, MAX_NAME))
+                            .source(ResumeSource.GITHUB)
+                            .link(link)
+                            .uploadedAt(LocalDateTime.now())
+                            .skills(skills.values().stream()
+                                    .sorted(Comparator.comparing(ResumeSkillDto::getLevel).reversed())
+                                    .limit(40)
+                                    .toList())
+                            .paragraphs(paragraphsOf(projects))
+                            .projects(projects)
+                            .analyzedBy(byAi ? model.map(AiService.AiModel::id).orElse(ResumeAiAnalyzer.RULES) : ResumeAiAnalyzer.RULES)
+                            .primary(!resumeRepository.existsByUserAndPrimaryTrue(user))
+                            .build()
+            );
+        });
+        log.info("[createFromGithub] GitHub 서류 등록: {} ({}개 레포, {}개 역량, {})", email, repos.size(), resume.getSkills().size(), resume.getAnalyzedBy());
+
+        return GlobalResponse.ok(ResumeResponseDto.from(resume));
+    }
+
+    private record GithubMaterials(String login, List<GithubRepoMaterials.Material> materials) {
+    }
+
+    /** 서류 검증과 예상 질문은 문단을 읽어서, 프로젝트 경험을 이력서의 문단처럼 풀어 둬요. */
+    private static List<String> paragraphsOf(List<ResumeProjectDto> projects) {
+        List<String> paragraphs = new ArrayList<>();
+        for (ResumeProjectDto project : projects) {
+            StringBuilder head = new StringBuilder(project.getName());
+            if (!project.getHeadline().isBlank()) {
+                head.append(": ").append(project.getHeadline());
+            }
+            List<String> meta = new ArrayList<>();
+            meta.add("team".equals(project.getKind()) ? "팀 프로젝트" : "개인 프로젝트");
+            if (!project.getPeriod().isBlank()) {
+                meta.add(project.getPeriod());
+            }
+            head.append(" (").append(String.join(", ", meta)).append(")");
+            if (!project.getSummary().isBlank()) {
+                head.append("\n").append(project.getSummary());
+            }
+            paragraphs.add(head.toString());
+            if (!project.getRole().isBlank()) {
+                paragraphs.add("맡은 역할: " + project.getRole());
+            }
+            if (!project.getStack().isEmpty()) {
+                paragraphs.add("기술 스택: " + String.join(", ", new LinkedHashSet<>(project.getStack())));
+            }
+            for (ResumeProblemDto problem : project.getProblems()) {
+                StringBuilder text = new StringBuilder(problem.getTitle());
+                appendPart(text, "문제", problem.getProblem());
+                appendPart(text, "원인", problem.getCause());
+                appendPart(text, "개선", problem.getSolution());
+                appendPart(text, "효과", problem.getEffect());
+                appendPart(text, "판단", problem.getDecision());
+                paragraphs.add(text.toString());
+            }
+        }
+        return paragraphs;
+    }
+
+    private static void appendPart(StringBuilder text, String label, String value) {
+        if (value != null && !value.isBlank()) {
+            text.append("\n").append(label).append(": ").append(value.replace("\n", " "));
+        }
     }
 
     /** 일이 실패하면 진행률을 failed로, 끝나면 done으로 남겨요. */

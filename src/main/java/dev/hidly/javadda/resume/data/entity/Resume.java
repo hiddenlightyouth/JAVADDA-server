@@ -1,8 +1,10 @@
 package dev.hidly.javadda.resume.data.entity;
 
 import dev.hidly.javadda.common.jpa.StringListConverter;
-import dev.hidly.javadda.resume.data.dto.ResumeSkillDto;
+import dev.hidly.javadda.resume.data.converter.ResumeProjectListConverter;
 import dev.hidly.javadda.resume.data.converter.ResumeSkillListConverter;
+import dev.hidly.javadda.resume.data.dto.ResumeProjectDto;
+import dev.hidly.javadda.resume.data.dto.ResumeSkillDto;
 import dev.hidly.javadda.resume.data.enums.ResumeSource;
 import dev.hidly.javadda.user.data.entity.User;
 import jakarta.persistence.Column;
@@ -67,6 +69,11 @@ public class Resume {
     @Column(nullable = false, columnDefinition = "LONGTEXT")
     @Builder.Default
     private List<String> paragraphs = new ArrayList<>();
+
+    /** GitHub 레포로 만든 서류의 프로젝트 경험. 올린 서류(PDF, 링크)는 비어 있어요. */
+    @Convert(converter = ResumeProjectListConverter.class)
+    @Column(columnDefinition = "LONGTEXT")
+    private List<ResumeProjectDto> projects;
 
     /** 서류를 읽은 AI 모델의 아이디. AI 없이 스킬 사전으로 읽었으면 rules예요. */
     @Column(length = 100)

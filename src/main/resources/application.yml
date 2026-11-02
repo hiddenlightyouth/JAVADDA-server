@@ -21,6 +21,10 @@ seed:
 
 github:
   token: ${GITHUB_TOKEN:}
+  connect:
+    client-id: ${GITHUB_CONNECT_CLIENT_ID:}
+    client-secret: ${GITHUB_CONNECT_CLIENT_SECRET:}
+    token-secret: ${GITHUB_TOKEN_SECRET:}
 
 ai:
   default-model: ${AI_DEFAULT_MODEL:gpt-6.1-sol}
