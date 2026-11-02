@@ -1,5 +1,6 @@
 package dev.hidly.javadda.interview.data.dto;
 
+import dev.hidly.javadda.interview.data.enums.InterviewerPersona;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -16,4 +17,7 @@ public class PracticeAnswerRequestDto {
     @NotBlank
     @Size(max = 5000)
     private String answer;
+
+    /** 고른 가상 면접관(balanced, friendly, strict)이에요. 없으면 balanced예요. 성격에 따라 채점 기준과 말투가 달라요. */
+    private InterviewerPersona interviewer;
 }

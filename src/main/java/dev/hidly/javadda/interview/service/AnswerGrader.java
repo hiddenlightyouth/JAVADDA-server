@@ -2,6 +2,7 @@ package dev.hidly.javadda.interview.service;
 
 import dev.hidly.javadda.interview.data.dto.InterviewQuestionResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeFeedbackResponseDto;
+import dev.hidly.javadda.interview.data.enums.InterviewerPersona;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -11,7 +12,7 @@ import java.util.regex.Pattern;
 
 /**
  * 연습 답변을 채점해요. 답변 포인트의 낱말이 들어 있는지, 숫자가 있는지, 흐름을 잇는 말이 있는지, 길이가 적당한지를 봐요.
- * 프론트엔드 `submitAnswer`와 같은 점수 규칙이에요.
+ * 프론트엔드 `submitAnswer`와 같은 점수 규칙이에요. 고른 면접관이 다정하면 조금 후하게, 깐깐하면 박하게 매기고 말투를 바꿔요.
  */
 @Component
 public class AnswerGrader {
@@ -20,6 +21,10 @@ public class AnswerGrader {
     private static final Pattern TRAILING_PARTICLE = Pattern.compile("(을|를|이|가|은|는|에서|으로|로|와|과|의)$");
 
     public PracticeFeedbackResponseDto grade(InterviewQuestionResponseDto question, String answer) {
+        return grade(question, answer, InterviewerPersona.BALANCED);
+    }
+
+    public PracticeFeedbackResponseDto grade(InterviewQuestionResponseDto question, String answer, InterviewerPersona persona) {
         String text = answer.strip();
         int words = text.isEmpty() ? 0 : text.split("\\s+").length;
         List<String> hits = question.getAnswerPoints().stream().filter(point -> mentions(text, point)).toList();
@@ -33,7 +38,7 @@ public class AnswerGrader {
         if (words > 220) {
             score -= 5;
         }
-        score = Math.clamp(score, 20, 98);
+        score = Math.clamp(score + persona.getScoreShift(), 10, 98);
 
         List<String> good = new ArrayList<>();
         List<String> improve = new ArrayList<>();
@@ -62,6 +67,15 @@ public class AnswerGrader {
         if (improve.isEmpty()) {
             improve.add("이대로도 좋아요. 꼬리 질문에 대한 답도 준비해 두세요.");
         }
+        if (persona == InterviewerPersona.FRIENDLY) {
+            good.add("끝까지 자기 경험으로 답하려는 태도가 좋았어요.");
+        }
+        if (persona == InterviewerPersona.STRICT && !hasNumber) {
+            improve.addFirst("근거 없이 결론만 말하면 실제 면접에서는 바로 되물어요. 왜 그렇게 판단했는지 원리와 숫자로 말해 보세요.");
+        }
+        String followUp = persona == InterviewerPersona.STRICT
+                ? "방금 답에서 가장 자신 없는 부분은 무엇이고, 그 한계를 어떻게 확인했나요?"
+                : question.getFollowUp();
         String head = text.length() > 40 ? text.substring(0, 40) + "..." : text;
 
         return PracticeFeedbackResponseDto.builder()
@@ -69,7 +83,7 @@ public class AnswerGrader {
                 .good(good)
                 .improve(improve)
                 .rephrase(List.of("\"" + head + "\"를 \"먼저 상황은 ~였고, 저는 ~했으며, 그 결과 ~였습니다\"의 순서로 다시 말해 보세요."))
-                .followUp(question.getFollowUp())
+                .followUp(followUp)
                 .modelAnswer(modelAnswer(question))
                 .build();
     }

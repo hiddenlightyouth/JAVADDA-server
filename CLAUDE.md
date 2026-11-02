@@ -180,7 +180,7 @@ CREATE TABLE login_history (
 | `DELETE /reports/{id}` | 리포트 지우기 |
 | `GET /reports/{id}/reviews/{docType}` | 서류 검증. docType은 coverLetter, resume, portfolio |
 | `GET /reports/{id}/questions` | 예상 질문(확률 순서) |
-| `POST /reports/{id}/questions/{questionId}/answers` `{ answer }` | 연습 답변 채점. 비어 있지 않으면 짧아도 채점해요 |
+| `POST /reports/{id}/questions/{questionId}/answers` `{ answer, interviewer }` | 연습 답변 채점. 비어 있지 않으면 짧아도 채점해요. interviewer는 고른 가상 면접관(balanced, friendly, strict, 없으면 balanced)이에요 |
 | `GET /reports/{id}/questions/answers` | 이 리포트에서 연습한 답변(최근 것부터). 질문 글, 내 답, 피드백(모범 답변 포함)을 담아요 |
 | `GET /plans`, `PUT /plans/{skill}`, `DELETE /plans/{skill}` | 보완 계획. 넣고 뺀 뒤의 목록을 돌려줘요 |
 | `GET /notes`, `PUT /notes/{skill}` `{ text }` | 면접 노트. 스킬마다 하나예요 |
@@ -215,6 +215,7 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github
 - 서류 검증(`ReviewAiWriter`): 관점(docType), 공고, 갭, 문단 여덟 개, 기술 블로그 최근 글 제목 셋을 보내요. 부합도는 규칙대로(리포트 적합도 60%, 좋아요 문단 비율 40%) 계산해요. AI가 쓴 검증은 `document_review`에 리포트와 문서 종류마다 저장하고 다시 써요.
 - 예상 질문(`InterviewAiWriter`): 질문을 확률 순서로 14개까지 받아 `q-1`부터 아이디를 붙이고 `interview_question_set`에 저장해요. 규칙으로 만든 질문도 저장해서 연습 답변이 늘 같은 아이디로 찾아요. 확률은 0에서 1로 자르고, 모르는 유형은 tech, 모르는 출처는 corpus로 봐요.
 - 연습 채점: 점수(0에서 100), 좋았어요, 보완할 점, 이렇게 말해 보세요, 꼬리 질문, 모범 답변(modelAnswer, 이렇게 답했으면 좋았어요)을 받아요. 모범 답변은 지원자가 말한 경험을 바탕으로 빠진 답변 포인트를 채우고, 없는 경험이나 숫자는 지어내지 않아요. 빈 칸은 규칙의 문장으로 채우고, 답변과 피드백은 `practice_answer`에 남겨 `GET .../questions/answers`로 다시 보여줘요. 모범 답변을 더하기 전에 저장한 답변은 modelAnswer가 null이에요.
+- 면접관 성격(`InterviewerPersona`): 화면에서 고른 면접관에 따라 채점이 달라져요. balanced(실무 팀장)는 보통의 기준, friendly(다정한 선배)는 경험과 협업을 중요하게 보고 조금 후하게 매기며 칭찬부터 해요, strict(깐깐한 기술 리드)는 정확성과 근거를 엄격하게 보고 박하게 매기며 빈틈을 파고드는 꼬리 질문을 해요. AI에는 성격 설명(`description`)을 넘기고(`answer.md`), AI를 쓸 수 없으면 규칙 점수에 `scoreShift`(0, +6, -10)를 더하고 말투를 바꿔요. 모범 답변과 사실 판단은 성격과 상관없이 같아요.
 - 리포트를 지우면 서류 검증, 질문, 연습 답변이 DB에서 같이 지워져요(`ON DELETE CASCADE`).
 
 ## 진행률

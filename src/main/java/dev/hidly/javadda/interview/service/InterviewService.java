@@ -9,6 +9,7 @@ import dev.hidly.javadda.interview.data.dto.PracticeAnswerResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeFeedbackResponseDto;
 import dev.hidly.javadda.interview.data.entity.InterviewQuestionSet;
 import dev.hidly.javadda.interview.data.entity.PracticeAnswer;
+import dev.hidly.javadda.interview.data.enums.InterviewerPersona;
 import dev.hidly.javadda.interview.data.exception.QuestionNotFoundException;
 import dev.hidly.javadda.interview.data.repository.InterviewQuestionSetRepository;
 import dev.hidly.javadda.interview.data.repository.PracticeAnswerRepository;
@@ -170,13 +171,14 @@ public class InterviewService {
                 .findFirst()
                 .orElseThrow(QuestionNotFoundException::new);
         String answer = practiceAnswerRequestDto.getAnswer();
+        InterviewerPersona persona = InterviewerPersona.orDefault(practiceAnswerRequestDto.getInterviewer());
 
         progress.stage("grading", Math.max(progress.current(), 5), 97);
-        Optional<PracticeFeedbackResponseDto> graded = interviewAiWriter.grade(question, answer, model, progress);
-        PracticeFeedbackResponseDto feedback = graded.orElseGet(() -> answerGrader.grade(question, answer));
+        Optional<PracticeFeedbackResponseDto> graded = interviewAiWriter.grade(question, answer, persona, model, progress);
+        PracticeFeedbackResponseDto feedback = graded.orElseGet(() -> answerGrader.grade(question, answer, persona));
         if (graded.isPresent()) {
             // AI가 빈 칸을 남겼으면 규칙의 문장으로 채워요.
-            PracticeFeedbackResponseDto rules = answerGrader.grade(question, answer);
+            PracticeFeedbackResponseDto rules = answerGrader.grade(question, answer, persona);
             if (feedback.getGood().isEmpty()) {
                 feedback.setGood(rules.getGood());
             }

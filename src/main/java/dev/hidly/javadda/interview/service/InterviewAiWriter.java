@@ -8,6 +8,7 @@ import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.interview.data.dto.InterviewQuestionResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeFeedbackResponseDto;
 import dev.hidly.javadda.interview.data.dto.QuestionSourceDto;
+import dev.hidly.javadda.interview.data.enums.InterviewerPersona;
 import dev.hidly.javadda.interview.data.enums.QuestionCategory;
 import dev.hidly.javadda.interview.data.enums.QuestionSourceType;
 import dev.hidly.javadda.posting.data.entity.JobPosting;
@@ -47,7 +48,7 @@ public class InterviewAiWriter {
     record AiQuestions(List<AiQuestion> questions) {
     }
 
-    record AnswerInput(String question, String intent, List<String> answerPoints, String followUp, String answer) {
+    record AnswerInput(String interviewer, String question, String intent, List<String> answerPoints, String followUp, String answer) {
     }
 
     record AiAnswer(int score, List<String> good, List<String> improve, List<String> rephrase, String followUp, String modelAnswer) {
@@ -96,9 +97,9 @@ public class InterviewAiWriter {
         });
     }
 
-    public Optional<PracticeFeedbackResponseDto> grade(InterviewQuestionResponseDto question, String answer, Optional<AiService.AiModel> model,
-                                                       Progress progress) {
-        AnswerInput input = new AnswerInput(question.getQuestion(), question.getIntent(), question.getAnswerPoints(), question.getFollowUp(),
+    public Optional<PracticeFeedbackResponseDto> grade(InterviewQuestionResponseDto question, String answer, InterviewerPersona persona,
+                                                       Optional<AiService.AiModel> model, Progress progress) {
+        AnswerInput input = new AnswerInput(persona.getDescription(), question.getQuestion(), question.getIntent(), question.getAnswerPoints(), question.getFollowUp(),
                 PiiMasker.mask(answer));
         // 모범 답변이 더해져서 답이 길어졌어요(어림한 길이 900자에서 1500자).
         return aiService.generate(model, "answer", input, AiAnswer.class, 4000, progress, 1500).map(reply -> PracticeFeedbackResponseDto.builder()
