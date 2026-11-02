@@ -7,6 +7,8 @@ import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.resume.data.dto.ResumeProblemDto;
 import dev.hidly.javadda.resume.data.dto.ResumeProjectDto;
 import dev.hidly.javadda.resume.data.dto.ResumeSkillDto;
+import dev.hidly.javadda.resume.data.enums.ProjectRevision;
+import dev.hidly.javadda.resume.data.exception.AiWriteFailedException;
 import dev.hidly.javadda.skill.service.SkillDictionary;
 import dev.hidly.javadda.skill.service.SkillService;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +45,7 @@ public class ResumeProjectWriter {
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy.MM");
     private static final Pattern LIST_MARK = Pattern.compile("^\\s*(?:[-*+]|\\d+[.)])\\s+");
-    private static final Pattern SPECIAL = Pattern.compile("[\\u2014\\u2013\\u00b7\\u2192\\u2190\\u21d2]");
+    private static final Pattern SPECIAL = Pattern.compile("\\s*[\\u2014\\u2013\\u00b7\\u2192\\u2190\\u21d2]\\s*");
 
     private final AiService aiService;
     private final SkillService skillService;
@@ -63,6 +65,12 @@ public class ResumeProjectWriter {
     }
 
     record Input(String repo, boolean privateRepo, List<String> knownSkills, String material) {
+    }
+
+    record ProjectBrief(String name, String headline, String role, List<String> stack) {
+    }
+
+    record ReviseInput(String repo, String material, ProjectBrief project, ResumeProblemDto current, List<String> avoid, String request) {
     }
 
     public Result write(GithubRepoMaterials.Material material, Optional<AiService.AiModel> model, Progress progress) {
@@ -137,6 +145,53 @@ public class ResumeProjectWriter {
                         .build(),
                 skills.values().stream().limit(MAX_SKILLS).toList(),
                 true);
+    }
+
+    /**
+     * 문제 해결 경험 하나를 요청대로 고치거나(current가 있을 때), 새로 하나 써요(current가 없을 때).
+     * avoid는 이 서류에 이미 있는 다른 경험의 제목이라 겹치지 않게 골라요. AI를 쓸 수 없거나 실패하면 C5031이에요.
+     */
+    public ResumeProblemDto revise(GithubRepoMaterials.Material material, ResumeProjectDto project, ResumeProblemDto current,
+                                   List<String> avoid, ProjectRevision revision, Optional<AiService.AiModel> model, Progress progress) {
+        if (model.isEmpty()) {
+            throw new AiWriteFailedException();
+        }
+        ProjectBrief brief = new ProjectBrief(project.getName(), project.getHeadline(), project.getRole(), project.getStack());
+        Optional<AiProblem> reply = aiService.generate(model, "github-problem",
+                new ReviseInput(material.repo(), PiiMasker.mask(material.text()), brief, current, avoid, revision.getInstruction()),
+                AiProblem.class, 3000, progress, 700);
+        if (reply.isEmpty()) {
+            throw new AiWriteFailedException();
+        }
+        AiProblem problem = reply.get();
+        ResumeProblemDto cleaned = ResumeProblemDto.builder()
+                .title(line(problem.title()))
+                .problem(lines(problem.problem()))
+                .cause(lines(problem.cause()))
+                .solution(lines(problem.solution()))
+                .effect(lines(problem.effect()))
+                .decision(lines(problem.decision()))
+                .build();
+        if (cleaned.getTitle().isEmpty() || cleaned.getSolution().isEmpty()) {
+            throw new AiWriteFailedException();
+        }
+        return cleaned;
+    }
+
+    /** 사용자가 직접 고친 글도 화면에 쓰지 않는 특수문자를 걷어 내요. 칸 모양(한 줄, 세 줄)은 그대로 맞춰요. */
+    public static ResumeProblemDto tidy(ResumeProblemDto problem) {
+        return ResumeProblemDto.builder()
+                .title(line(problem.getTitle()))
+                .problem(lines(problem.getProblem()))
+                .cause(lines(problem.getCause()))
+                .solution(lines(problem.getSolution()))
+                .effect(lines(problem.getEffect()))
+                .decision(lines(problem.getDecision()))
+                .build();
+    }
+
+    public static String tidyLine(String text) {
+        return line(text);
     }
 
     /** AI 없이 레포 설명과 언어, 스킬 사전으로 채워요. 문제 해결 경험은 비워 둬요. */

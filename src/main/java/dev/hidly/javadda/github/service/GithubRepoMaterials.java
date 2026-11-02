@@ -1,13 +1,17 @@
 package dev.hidly.javadda.github.service;
 
+import dev.hidly.javadda.common.redis.RedisService;
 import dev.hidly.javadda.github.data.exception.GithubNotConnectedException;
 import dev.hidly.javadda.github.data.exception.GithubRepoNotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -28,7 +32,9 @@ import java.util.regex.Pattern;
  * 레포 하나로 이력서의 프로젝트 경험을 쓸 재료를 모아요. 예전 Lofy(WhoIsLoafing)의 포트폴리오 재료와 같은 모양이에요.
  * 레포 정보, 언어 비율, 폴더 모양, README, 의존성 파일, 참여자 수, 내 커밋과 PR 제목, 팀 전체의 최근 커밋이에요.
  * 연결한 계정의 토큰으로 읽어서 비공개 레포도 돼요. 요청은 가상 스레드로 한꺼번에 보내요.
+ * 모은 재료는 계정과 레포마다 Redis에 6시간 둬서, 경험을 고칠 때마다 GitHub를 다시 부르지 않아요.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class GithubRepoMaterials {
@@ -47,8 +53,12 @@ public class GithubRepoMaterials {
     private static final int MAX_MY_COMMITS = 80;
     private static final int MAX_MY_PULLS = 40;
     private static final int MAX_TEAM_COMMITS = 40;
+    private static final String CACHE_PREFIX = "github:material:v1:";
+    private static final Duration CACHE_TTL = Duration.ofHours(6);
 
     private final GithubClient githubClient;
+    private final RedisService redisService;
+    private final ObjectMapper objectMapper;
 
     /** AI에 넘길 글(text)과, 서버가 직접 정하는 값(공개 여부, 기간, 참여자 수)이에요. */
     public record Material(String repo, String name, String url, boolean privateRepo, String description, String createdAt,
@@ -57,6 +67,24 @@ public class GithubRepoMaterials {
 
     public static boolean isRepoName(String fullName) {
         return fullName != null && REPO_NAME.matcher(fullName).matches();
+    }
+
+    /** 6시간 안에 모은 재료가 있으면 그것을, 없으면 새로 모아요. */
+    public Material cached(GithubService.Session session, String fullName) {
+        String key = cacheKey(session, fullName);
+        try {
+            Object stored = redisService.getValues(key);
+            if (stored instanceof String json) {
+                return objectMapper.readValue(json, Material.class);
+            }
+        } catch (RuntimeException e) {
+            log.warn("[cached] 저장해 둔 재료를 읽지 못함: {} {}", fullName, e.getMessage());
+        }
+        return collect(session, fullName);
+    }
+
+    private static String cacheKey(GithubService.Session session, String fullName) {
+        return CACHE_PREFIX + session.login().toLowerCase(Locale.ROOT) + ":" + fullName.toLowerCase(Locale.ROOT);
     }
 
     public Material collect(GithubService.Session session, String fullName) {
@@ -159,7 +187,7 @@ public class GithubRepoMaterials {
         text.append("<recent_pulls note=\"팀 전체\">\n").append(orNone(bullets(teamPulls))).append("\n</recent_pulls>\n\n");
         text.append("<recent_commits note=\"팀 전체\">\n").append(orNone(bullets(teamCommits))).append("\n</recent_commits>");
 
-        return new Material(
+        Material material = new Material(
                 repo.path("full_name").asString(fullName),
                 repo.path("name").asString(fullName.substring(fullName.indexOf('/') + 1)),
                 repo.path("html_url").asString("https://github.com/" + fullName),
@@ -170,6 +198,12 @@ public class GithubRepoMaterials {
                 Math.max(1, people.size()),
                 languageNames,
                 text.toString());
+        try {
+            redisService.setValues(cacheKey(session, fullName), objectMapper.writeValueAsString(material), CACHE_TTL);
+        } catch (RuntimeException e) {
+            log.warn("[collect] 재료를 저장하지 못함: {} {}", fullName, e.getMessage());
+        }
+        return material;
     }
 
     private String readManifests(String token, String base, List<String> files) {

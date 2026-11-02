@@ -31,6 +31,7 @@ public enum ErrorCode {
     FILE_TOO_LARGE("C413", "파일이 너무 큽니다. 10MB까지 올릴 수 있습니다.", 413),
     RESUME_PARSE_FAILED("C4221", "서류에서 글을 읽지 못했습니다.", 422),
     UNKNOWN_ERROR("C500", "오류가 발생하였습니다.", 500),
+    AI_WRITE_FAILED("C5031", "AI가 글을 쓰지 못했습니다.", 503),
     EXTERNAL_FETCH_FAILED("C502", "외부 서비스에서 서류를 가져오지 못했습니다.", 502);
 
     private final String code;

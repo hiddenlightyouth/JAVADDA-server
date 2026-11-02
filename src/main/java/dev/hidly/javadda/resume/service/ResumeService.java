@@ -2,6 +2,7 @@ package dev.hidly.javadda.resume.service;
 
 import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.response.GlobalResponse;
+import dev.hidly.javadda.common.response.InvalidParameterException;
 import dev.hidly.javadda.github.data.exception.GithubRepoNotFoundException;
 import dev.hidly.javadda.github.service.GithubRepoMaterials;
 import dev.hidly.javadda.github.service.GithubService;
@@ -11,11 +12,14 @@ import dev.hidly.javadda.resume.data.dto.ResumeGithubRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeLinkRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeProblemDto;
 import dev.hidly.javadda.resume.data.dto.ResumeProjectDto;
+import dev.hidly.javadda.resume.data.dto.ResumeProjectReviseRequestDto;
+import dev.hidly.javadda.resume.data.dto.ResumeProjectsRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeResponseDto;
 import dev.hidly.javadda.resume.data.dto.ResumeShelfResponseDto;
 import dev.hidly.javadda.resume.data.dto.ResumeSkillDto;
 import dev.hidly.javadda.resume.data.dto.ResumeSkillsRequestDto;
 import dev.hidly.javadda.resume.data.entity.Resume;
+import dev.hidly.javadda.resume.data.enums.ProjectRevision;
 import dev.hidly.javadda.resume.data.enums.ResumeSource;
 import dev.hidly.javadda.resume.data.exception.ResumeFileInvalidException;
 import dev.hidly.javadda.resume.data.exception.ResumeNotFoundException;
@@ -29,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
@@ -57,6 +62,7 @@ public class ResumeService {
     private final GithubService githubService;
     private final GithubRepoMaterials githubRepoMaterials;
     private final ResumeProjectWriter resumeProjectWriter;
+    private final TransactionTemplate transactionTemplate;
 
     // ---------- 다른 도메인이 쓰는 조회 ----------
 
@@ -215,6 +221,122 @@ public class ResumeService {
         log.info("[createFromGithub] GitHub 서류 등록: {} ({}개 레포, {}개 역량, {})", email, repos.size(), resume.getSkills().size(), resume.getAnalyzedBy());
 
         return GlobalResponse.ok(ResumeResponseDto.from(resume));
+    }
+
+    /**
+     * GitHub로 만든 서류의 문제 해결 경험 하나를 AI로 고치거나(shorter, concrete, numbers, rewrite, another), 새로 하나 더해요(add).
+     * 재료는 6시간 안에 모은 것을 다시 써요. 진행률은 preparing 20까지, revising 97까지예요. 고친 서류 전체를 돌려줘요.
+     */
+    public GlobalResponse<ResumeResponseDto> reviseProject(String email, Long id, int projectIndex, ResumeProjectReviseRequestDto request,
+                                                           String aiModel, String progressId) {
+        Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
+        User user = authService.getUserEntity(email);
+        Resume resume = getResumeEntity(user, id);
+        List<ResumeProjectDto> projects = resume.getProjects() == null ? List.of() : resume.getProjects();
+        ProjectRevision revision = ProjectRevision.from(request.getRevision()).orElse(null);
+        Integer problemIndex = request.getProblem();
+        boolean adding = revision == ProjectRevision.ADD;
+        if (revision == null || projectIndex < 0 || projectIndex >= projects.size()
+                || (!adding && (problemIndex == null || problemIndex >= projects.get(projectIndex).getProblems().size()))) {
+            progress.fail();
+            throw new InvalidParameterException();
+        }
+        ResumeProjectDto project = projects.get(projectIndex);
+        ResumeProblemDto current = adding ? null : project.getProblems().get(problemIndex);
+        List<String> avoid = projects.stream()
+                .flatMap(item -> item.getProblems().stream())
+                .filter(item -> item != current)
+                .map(ResumeProblemDto::getTitle)
+                .limit(10)
+                .toList();
+
+        Resume saved = tracked(progress, () -> {
+            progress.stage("preparing", 0, 20);
+            GithubRepoMaterials.Material material = githubService.withSession(user, session -> githubRepoMaterials.cached(session, project.getRepo()));
+            progress.stage("revising", 20, 97);
+            ResumeProblemDto written = resumeProjectWriter.revise(material, project, current, avoid, revision, model, progress);
+            progress.stage("saving", 97, 99);
+            return transactionTemplate.execute(status -> {
+                Resume target = getResumeEntity(user, id);
+                List<ResumeProjectDto> next = copyProjects(target.getProjects());
+                if (projectIndex >= next.size()) {
+                    throw new InvalidParameterException();
+                }
+                List<ResumeProblemDto> problems = next.get(projectIndex).getProblems();
+                if (adding || problemIndex >= problems.size()) {
+                    problems.add(written);
+                } else {
+                    problems.set(problemIndex, written);
+                }
+                target.setProjects(next);
+                target.setParagraphs(paragraphsOf(next));
+                return target;
+            });
+        });
+        log.info("[reviseProject] 프로젝트 경험 고침: {} ({}, {})", email, project.getRepo(), revision.getValue());
+
+        return GlobalResponse.ok(ResumeResponseDto.from(saved));
+    }
+
+    /** 사용자가 직접 고친 프로젝트 경험을 저장해요. 레포, 주소, 공개 여부, 팀이나 개인, 기간은 저장된 값을 그대로 두고, 제목이 빈 경험은 빼요. */
+    @Transactional
+    public GlobalResponse<ResumeResponseDto> updateProjects(String email, Long id, ResumeProjectsRequestDto request) {
+        User user = authService.getUserEntity(email);
+        Resume resume = getResumeEntity(user, id);
+        List<ResumeProjectDto> next = copyProjects(resume.getProjects());
+        for (ResumeProjectDto project : next) {
+            request.getProjects().stream()
+                    .filter(edited -> edited.getRepo().equalsIgnoreCase(project.getRepo()))
+                    .findFirst()
+                    .ifPresent(edited -> {
+                        String name = ResumeProjectWriter.tidyLine(edited.getName());
+                        project.setName(name.isEmpty() ? project.getName() : name);
+                        project.setHeadline(ResumeProjectWriter.tidyLine(edited.getHeadline()));
+                        project.setSummary(ResumeProjectWriter.tidyLine(edited.getSummary()));
+                        project.setRole(ResumeProjectWriter.tidyLine(edited.getRole()));
+                        project.setStack(new ArrayList<>(new LinkedHashSet<>((edited.getStack() == null ? List.<String>of() : edited.getStack()).stream()
+                                .map(ResumeProjectWriter::tidyLine)
+                                .filter(item -> !item.isEmpty())
+                                .toList())));
+                        project.setProblems(new ArrayList<>((edited.getProblems() == null ? List.<ResumeProjectsRequestDto.Problem>of() : edited.getProblems()).stream()
+                                .map(item -> ResumeProjectWriter.tidy(ResumeProblemDto.builder()
+                                        .title(item.getTitle())
+                                        .problem(item.getProblem())
+                                        .cause(item.getCause())
+                                        .solution(item.getSolution())
+                                        .effect(item.getEffect())
+                                        .decision(item.getDecision())
+                                        .build()))
+                                .filter(item -> !item.getTitle().isEmpty())
+                                .toList()));
+                    });
+        }
+        resume.setProjects(next);
+        resume.setParagraphs(paragraphsOf(next));
+
+        return GlobalResponse.ok(ResumeResponseDto.from(resume));
+    }
+
+    /** JSON 컬럼은 값이 바뀌어야 저장돼서, 고칠 때는 새 목록을 만들어 바꿔 끼워요. */
+    private static List<ResumeProjectDto> copyProjects(List<ResumeProjectDto> projects) {
+        List<ResumeProjectDto> copy = new ArrayList<>();
+        for (ResumeProjectDto project : projects == null ? List.<ResumeProjectDto>of() : projects) {
+            copy.add(ResumeProjectDto.builder()
+                    .repo(project.getRepo())
+                    .url(project.getUrl())
+                    .privateRepo(project.isPrivateRepo())
+                    .name(project.getName())
+                    .headline(project.getHeadline())
+                    .kind(project.getKind())
+                    .period(project.getPeriod())
+                    .summary(project.getSummary())
+                    .role(project.getRole())
+                    .stack(new ArrayList<>(project.getStack()))
+                    .problems(new ArrayList<>(project.getProblems()))
+                    .build());
+        }
+        return copy;
     }
 
     private record GithubMaterials(String login, List<GithubRepoMaterials.Material> materials) {

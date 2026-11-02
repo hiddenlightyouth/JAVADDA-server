@@ -4,6 +4,8 @@ import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.common.security.SecurityUtil;
 import dev.hidly.javadda.resume.data.dto.ResumeGithubRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeLinkRequestDto;
+import dev.hidly.javadda.resume.data.dto.ResumeProjectReviseRequestDto;
+import dev.hidly.javadda.resume.data.dto.ResumeProjectsRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeResponseDto;
 import dev.hidly.javadda.resume.data.dto.ResumeShelfResponseDto;
 import dev.hidly.javadda.resume.data.dto.ResumeSkillsRequestDto;
@@ -67,6 +69,22 @@ public class ResumeController {
                                                               @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
                                                               @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
         return resumeService.createFromGithub(SecurityUtil.getUsername(), resumeGithubRequestDto, aiModel, progressId);
+    }
+
+    @PostMapping("/{id}/projects/{project}/revise")
+    @Operation(summary = "GitHub로 만든 서류의 문제 해결 경험 하나를 AI로 고치거나 새로 더하기 (shorter, concrete, numbers, rewrite, another, add)")
+    public GlobalResponse<ResumeResponseDto> reviseProject(@PathVariable Long id, @PathVariable int project,
+                                                           @Valid @RequestBody ResumeProjectReviseRequestDto resumeProjectReviseRequestDto,
+                                                           @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                           @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return resumeService.reviseProject(SecurityUtil.getUsername(), id, project, resumeProjectReviseRequestDto, aiModel, progressId);
+    }
+
+    @PutMapping("/{id}/projects")
+    @Operation(summary = "GitHub로 만든 서류의 프로젝트 경험을 직접 고쳐 저장하기")
+    public GlobalResponse<ResumeResponseDto> updateProjects(@PathVariable Long id,
+                                                            @Valid @RequestBody ResumeProjectsRequestDto resumeProjectsRequestDto) {
+        return resumeService.updateProjects(SecurityUtil.getUsername(), id, resumeProjectsRequestDto);
     }
 
     @PutMapping("/{id}/skills")
