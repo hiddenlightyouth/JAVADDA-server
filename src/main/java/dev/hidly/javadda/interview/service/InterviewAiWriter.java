@@ -38,7 +38,8 @@ public class InterviewAiWriter {
     record GapInput(String skill, String kind, String requirement, String evidence) {
     }
 
-    record QuestionsInput(PostingInput posting, List<String> paragraphs, List<GapInput> gaps, List<String> blogPosts) {
+    /** interviewer는 질문을 묻는 면접관의 성격이에요. 실무 팀장이면 비어 있고, 그때는 고르게 섞어요. */
+    record QuestionsInput(String interviewer, PostingInput posting, List<String> paragraphs, List<GapInput> gaps, List<String> blogPosts) {
     }
 
     record AiQuestion(String question, String category, double probability, String sourceType, String sourceLabel,
@@ -55,9 +56,10 @@ public class InterviewAiWriter {
     }
 
     public Optional<List<InterviewQuestionResponseDto>> writeQuestions(AnalysisReport report, Resume resume, List<String> blogPosts,
-                                                                      Optional<AiService.AiModel> model, Progress progress) {
+                                                                      InterviewerPersona persona, Optional<AiService.AiModel> model, Progress progress) {
         JobPosting posting = report.getPosting();
         QuestionsInput input = new QuestionsInput(
+                persona.getQuestionFocus(),
                 new PostingInput(posting.getCompany().getName(), posting.getTitle(), posting.getFamily().getValue(), posting.getSummary(),
                         posting.getRequired(), posting.getPreferred()),
                 resume.getParagraphs().stream().limit(MAX_PARAGRAPHS).map(PiiMasker::mask).toList(),
@@ -80,7 +82,7 @@ public class InterviewAiWriter {
             List<InterviewQuestionResponseDto> questions = new ArrayList<>();
             for (AiQuestion item : items) {
                 questions.add(InterviewQuestionResponseDto.builder()
-                        .id("q-" + (questions.size() + 1))
+                        .id(persona.idPrefix() + "q-" + (questions.size() + 1))
                         .question(item.question().strip())
                         .category(enumOr(QuestionCategory.class, item.category(), QuestionCategory.TECH))
                         .probability(Math.round(Math.clamp(item.probability(), 0, 1) * 100) / 100.0)
