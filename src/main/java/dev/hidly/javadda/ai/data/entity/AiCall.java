@@ -35,7 +35,7 @@ public class AiCall {
     @Column(nullable = false, length = 100)
     private String model;
 
-    /** 어디에 썼는지(resume, report, review, questions, answer, posting, blog-post, blog-digest) */
+    /** 어디에 썼는지(resume, report, review, questions, answer, posting, blog-post, blog-digest, blog-outlook) */
     @Column(nullable = false, length = 50)
     private String purpose;
 

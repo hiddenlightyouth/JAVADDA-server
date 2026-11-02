@@ -34,6 +34,7 @@ public class CrawlService {
     private final CompanyService companyService;
     private final PostingCrawler postingCrawler;
     private final BlogCrawler blogCrawler;
+    private final BlogOutlookWriter blogOutlookWriter;
     private final PostingService postingService;
     private final AiService aiService;
     private final CompanyClassifier companyClassifier;
@@ -71,12 +72,23 @@ public class CrawlService {
             Optional<AiService.AiModel> model = aiService.resolve(null);
             log.info("[run] 모으기 시작: {} ({})", target, model.map(AiService.AiModel::id).orElse("rules"));
             boolean collected = false;
+            boolean blogAdded = false;
             for (CrawlSource source : crawlSourceRepository.findAllByEnabledTrueOrderByIdAsc()) {
                 boolean blog = source.getKind().isBlog();
                 if (target == Target.COMPANIES || (target == Target.POSTINGS && blog) || (target == Target.BLOGS && !blog)) {
                     continue;
                 }
                 collected |= runSource(source, model) && !blog;
+                blogAdded |= blog && source.getLastAdded() > 0;
+            }
+            if (target != Target.POSTINGS) {
+                // 블로그 모으기가 끝난 뒤, 새 글이 있었거나 오래되었으면 모든 블로그를 묶은 총정리를 다시 써요.
+                // 모으지 않고 띄울 때(COMPANIES)도 총정리가 없거나 오래되었으면 써요.
+                try {
+                    blogOutlookWriter.refreshIfNeeded(blogAdded, model);
+                } catch (RuntimeException e) {
+                    log.warn("[run] 블로그 총정리 쓰기 실패: {}", e.getMessage());
+                }
             }
             if (collected) {
                 int closed = postingService.closeSeedPostings();

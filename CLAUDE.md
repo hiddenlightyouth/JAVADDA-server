@@ -71,7 +71,7 @@ src/main/resources/
   application-local.yml    로컬(ddl-auto update, SQL 로그)
   application-prod.yml     운영(ddl-auto validate, 값은 모두 환경 변수)
   seed/                    companies, skills, courses, postings, blogs, crawl-sources JSON. 앞의 다섯은 프론트엔드 목 자료에서 옮겼어요
-  ai/prompts/이름.md       AI 프롬프트(resume, github-project, report, review, questions, answer, posting, blog-post, blog-digest)
+  ai/prompts/이름.md       AI 프롬프트(resume, github-project, report, review, questions, answer, posting, blog-post, blog-digest, blog-outlook)
   ai/schemas/이름.json     AI 답의 JSON Schema. 모든 속성은 required이고 additionalProperties는 false예요(두 공급자의 strict 규칙)
 ```
 
@@ -145,6 +145,7 @@ CREATE TABLE login_history (
 | `GET /postings/{id}` | 공고 하나 |
 | `GET /skills?query=&exclude=&limit=` | 역량 이름 추천. 이름이나 별칭이 친 글자로 시작하면 앞에 와요 |
 | `GET /blogs` | 기업 기술 블로그 요약(글은 최신순). 주제 흐름은 화면이 계산해요 |
+| `GET /blogs/outlook` | 모든 블로그를 묶은 총정리(headline, summary, themes: theme, concern, prepare, companies, rising, skills: skill, reason, postings, generatedAt). 아직 쓰지 않았으면 data가 null이고 화면이 글에서 계산해요. 로그인하지 않아도 돼요 |
 
 로그인해야 써요
 
@@ -242,10 +243,13 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 - 원문 주소는 채용 페이지의 공고 상세 주소예요. Greenhouse가 회사 첫 화면 주소를 주는 보드(당근)는 상세 주소를 따로 만들어요(`GreenhouseSource.DETAIL_URLS`). 이미 올린 공고도 모을 때마다 지금 주소로 맞춰요.
 - 공고 아이디는 `기업아이디-채용페이지아이디`(`toss-6576715003`)예요. 모은 공고는 `origin`이 CRAWL이고, 채용 페이지 목록에서 사라지면 `closed_at`을 적어 목록(`GET /postings`)에서 빼요. 다시 나타나면 열어요. 공고 목록을 하나라도 받으면 시드 공고(SEED)는 모두 닫아요. 시드 공고의 원문 주소는 회사 채용 첫 화면이라 "원문 보기"가 대표 사이트로 가서, 실제 공고와 섞지 않아요. 닫힌 공고도 리포트에서는 그대로 열려요. 목록을 하나도 못 받은 날은 사이트가 바뀌었을 수 있어서 아무것도 닫지 않아요.
 - 블로그 흐름(`BlogCrawler`): 피드에서 처음 보는 글만 블로그마다 `crawl.max-new-posts-per-blog`(기본 5)개까지 AI가 요약하고 주제(14개 중 셋까지)와 기술을 붙여요. 새 글이 있으면 최근 글 15개로 요즘 고민 분석(headline, analysis, concerns, interview)을 다시 써요. AI가 없으면 본문 앞 두 문장과 낱말로 어림한 주제, 스킬 사전의 기술을 넣고 분석은 그대로 둬요. 글 아이디는 `post-` + 원문 주소 해시예요.
+- 블로그 총정리(`BlogOutlookWriter`, 프롬프트 `blog-outlook`): 블로그를 모은 뒤(ALL, BLOGS, 모으지 않고 띄울 때의 COMPANIES) 새 글이 있었거나, 총정리가 없거나, 7일이 지났으면 다시 써요. 최근 넉 달 모든 기업의 글 60개까지, 주제마다 쓴 기업 수와 글 수와 늘고 있는지(최근 두 달이 그 전 두 달보다 많고 둘 이상), 열린 공고가 많이 적은 역량 25개와 공고 수를 보내고, 요즘 고민 한 문장, 흐름과 채용 예측 한 문단, 주제 셋(고민, 준비), 역량 여섯에서 여덟(까닭)을 받아요. 주제의 기업과 늘고 있는지, 역량의 공고 수는 서버가 센 값을 붙이고, 역량은 스킬 사전 표기로 맞춰요. `blog_outlook`에 줄 하나(id 1)로 덮어써요. AI가 없거나 답하지 않으면 그대로 둬요.
 - 안전: https만, 정해 둔 도메인(`CrawlHttp.ALLOWED_HOSTS`)과 하위 도메인으로만 요청하고, 리다이렉트한 곳도 다시 확인해요. 피드는 DOCTYPE과 외부 엔티티를 막고 읽어요(XXE). 같은 사이트에는 `crawl.request-delay-ms`(기본 500ms) 간격으로 요청해요.
 - 고용24(`Work24Source`, `PostingCrawler.crawlBoard`): 여러 기업의 공고가 모인 출처예요. `WORK24_API_KEY`가 있어야 돌고, 없으면 `lastError`에 남기고 넘어가요. 일반 채용정보(210L01)는 기업회원 키만 받아요. 개인회원 키면 고용24가 "개인회원은 사용할 수 없는" 오류를 돌려주고, 그때 공채속보(210L21, 상세 210D21)를 읽어요. 키를 바꾸면 저절로 일반 채용정보로 넘어가요. 공채속보는 중견기업과 공공기관 공고 400건 안쪽이 전부 오고, 직무와 상관없이 상세를 읽어 정리해요. 일반 채용정보는 낱말(`WORK24_KEYWORDS`, 비우면 낱말 없이 전체)마다 최신 공고를 100개씩 `WORK24_PAGES`쪽 읽어 합치고, 최소 경력이 3년을 넘는 공고는 AI에 보내기 전에 버려요. 처음 보는 공고를 한 번에 `WORK24_MAX_POSTINGS`(기본 100)개까지 AI로 정리해요. 본문 API는 응답 글자만 통째로 읽고, 실패하면 목록 내용으로 정리해요. 기업은 공고를 올릴 때 `CompanyService.ensureBoardCompany`가 만들어요. 업종은 고용24가 보내는 값이고(비면 기업), 공공기관이나 공기업으로 온 국립대 병원과 대학(이름에 병원, 의료원, 대학교, 학교법인)은 병원, 대학으로 바꿔 저장해요(`boardIndustry`). 나누기 전에 저장한 기업은 서버를 켤 때 한 번 고쳐요(`relabelInstitutions`). 아이디는 사업자등록번호를 드러내지 않게 해시(`w24-...`)로 만들고, 순서는 `Company.BOARD_ORDER`(1000)라 응답의 `featured`가 false예요. 프론트엔드는 이 기업을 기업 버튼 줄에 보여주지 않아요. 고용24 공고의 `source`는 worknet이에요. 목록을 다 읽지 않아서 목록에 없다고 닫지 않고, 마감이 지났거나 마감일 없이 `WORK24_MAX_OPEN_DAYS`(기본 60일)가 지나면 닫아요(`closeExpiredBoardPostings`). 인증키가 URL에 들어가서 `CrawlHttp.masked`로 오류 기록과 로그에서 가려요.
 - 공공기관(`AlioSource`): 재정경제부 공공기관 채용정보 조회서비스(청년 일자리 올인원, `opendata.alio.go.kr/new/v1/recruit`)예요. `ALIO_API_KEY`가 있어야 돌아요. 공공데이터포털의 조회서비스(`apis.data.go.kr/1051000/recruitment`, 키는 `DATA_GO_KR_API_KEY`)는 같은 자료를 GET으로 줘서, 공고를 섞지 않고 올인원이 실패할 때만 불러요. 두 곳의 키는 서로 바꿔 쓸 수 없어요. 안내에 적힌 `/v1/...` 주소는 첫 화면으로 돌려보내서 `/new/v1/...`을 불러요. 조건은 주소에 담고 POST로 부르며, `Content-Type: application/json`이 없으면 406이에요(`CrawlHttp.postJson`). 진행 중인 공고를 직무와 상관없이 다 읽어요. 공고의 `source`는 public이고, 나머지 흐름은 고용24와 같아요. 공공기관은 공채속보에도 있어서, 기업은 이름으로 가려내고 같은 기관에 같은 제목의 열린 공고가 있으면 AI 없이 건너뛰어요.
 - 기업 분류(`Company.category`, `CompanyClassifier`): service, saas, commerce, finance, ai, it-service, manufacturing, public, other 중 하나예요. 응답의 `category`로 나가고, 프론트엔드는 공고 탐색과 마감 달력에서 기업 대신 이 분류로 골라요. 시드 기업 12곳은 시드에 적혀 있어요. 나머지는 모으기가 끝날 때 한 번에 50곳까지 정해요. 업종이 공공기관이면 public, 이름이 금융사면 finance로 AI 없이 정하고, 나머지는 열린 공고를 읽어 AI에 물어요(`ai/prompts/company.md`). AI가 없으면 비워 두고 다음에 다시 정해요. 서버를 띄울 때 모으기를 꺼 뒀어도 분류는 돌아요(`Target.COMPANIES`). 틀린 분류는 DB의 값을 고치면 다시 바뀌지 않아요.
+- 운영 DB는 `ddl-auto: validate`라서 배포 전에 블로그 총정리 테이블을 만들어야 해요.
+  `CREATE TABLE blog_outlook (id BIGINT NOT NULL PRIMARY KEY, headline VARCHAR(500) NOT NULL, summary TEXT NOT NULL, themes LONGTEXT NOT NULL, skills LONGTEXT NOT NULL, generated_at DATETIME(6) NOT NULL);`
 - 운영 DB는 `ddl-auto: validate`라서 배포 전에 새 컬럼을 더해야 해요.
   `ALTER TABLE company ADD COLUMN category ENUM('AI','COMMERCE','FINANCE','IT_SERVICE','MANUFACTURING','OTHER','PUBLIC','SAAS','SERVICE') NULL;`
 - 운영 DB는 enum 컬럼에도 값을 더해야 해요. 안 하면 출처를 넣다가 서버가 뜨지 않을 수 있어요.
@@ -373,7 +377,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - GitHub 계정 연결(비공개 레포 포함)과 고른 레포로 이력서와 포트폴리오를 함께 만들기와 만든 서류에 레포 더하기, 경험마다 AI로 고치기와 더하기, 직접 고치기, 프로젝트마다 포트폴리오 여덟 항목 쓰기와 항목마다 고치기
 - 진단 리포트(202와 폴링), 재진단, 내 리포트 목록, 지우기
 - 서류 검증(자기소개서, 이력서, 포트폴리오), 예상 면접 질문, 연습 답변 채점
-- 보완 계획, 면접 노트, 역량 이름 추천, 기술 블로그 요약
+- 보완 계획, 면접 노트, 역량 이름 추천, 기술 블로그 요약과 모든 블로그를 묶은 총정리
 - 처음 띄울 때 시드 자료 넣기
 - AI(OpenAI, Claude)로 이력서 읽기, 리포트 글, 서류 검증, 예상 질문, 연습 채점. 요청마다 모델 고르기, AI를 못 쓰면 규칙 계산, 호출 기록
 - AI 작업 진행률(단계와 퍼센트, 스트림으로 받은 글자 수 기준)

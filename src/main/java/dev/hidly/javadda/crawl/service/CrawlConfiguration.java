@@ -24,7 +24,7 @@ public class CrawlConfiguration {
             if (properties.onStartup()) {
                 crawlService.runAsync(CrawlService.Target.ALL);
             } else if (properties.enabled()) {
-                // 모으지 않고 띄워도 아직 분류하지 않은 기업은 정해요.
+                // 모으지 않고 띄워도 아직 분류하지 않은 기업은 정하고, 블로그 총정리가 없으면 써요.
                 crawlService.runAsync(CrawlService.Target.COMPANIES);
             }
         };
