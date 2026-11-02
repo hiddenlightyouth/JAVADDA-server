@@ -160,8 +160,9 @@ CREATE TABLE login_history (
 | `GET /resumes/{id}` | 서류 하나 |
 | `POST /resumes` (multipart `file`) | PDF 올리기. 10MB까지, `.pdf`이고 내용이 PDF여야 해요. AI가 읽느라 1분 가까이 걸릴 수 있어요 |
 | `POST /resumes/link` `{ link }` | GitHub나 노션 링크 올리기 |
-| `POST /resumes/github` `{ repos: ["소유자/레포"] }` | 연결한 GitHub 계정의 레포(비공개 포함, 1개에서 3개)로 서류 만들기. 레포마다 AI를 한 번씩 불러서 1분이 넘게 걸릴 수 있어요. 연결하지 않았으면 404(C4047), 볼 수 없는 레포면 404(C4048) |
+| `POST /resumes/github` `{ repos: ["소유자/레포"] }` | 연결한 GitHub 계정의 레포(비공개 포함, 1개에서 3개)로 서류 만들기. 레포마다 프로젝트 경험과 포트폴리오 여덟 항목을 함께 써요(포트폴리오를 쓰지 못해도 서류는 만들어요). 레포마다 나란히 AI를 불러도 1분이 넘게 걸릴 수 있어요. 연결하지 않았으면 404(C4047), 볼 수 없는 레포면 404(C4048) |
 | `POST /resumes/{id}/projects/{project}/revise` `{ problem?, revision }` | GitHub로 만든 서류의 문제 해결 경험 하나를 AI로 고치기(`shorter` 더 짧게, `concrete` 더 구체적으로, `numbers` 수치 넣기, `rewrite` 다시 쓰기, `another` 다른 경험으로 바꾸기)나 새로 하나 더하기(`add`, problem 없이). project와 problem은 0부터 세는 순서이고 없으면 400(C002). 고친 서류 전체를 돌려줘요. AI를 못 쓰면 503(C5031) |
+| `POST /resumes/{id}/projects` `{ repos: ["소유자/레포"] }` | GitHub로 만든 서류에 레포를 더하기(1개에서 3개, 서류 하나에 프로젝트 6개까지 `MAX_GITHUB_PROJECTS`). 이미 있는 레포는 빼요. 만들 때처럼 프로젝트 경험과 포트폴리오를 써서 뒤에 붙이고, 역량은 숙련도가 높은 쪽으로 합치고, 서류 이름과 문단을 다시 만들어요. GitHub 서류가 아니거나 더할 레포가 없거나 6개를 넘으면 400(C002) |
 | `POST /resumes/{id}/projects/{project}/portfolio` `{ sections? }` | GitHub 프로젝트의 포트폴리오 항목(intro, period, team, stack, role, features, trouble, result)을 AI로 쓰기. sections를 비우면 여덟 항목 모두, 고른 항목만 새로 쓰고 나머지는 그대로 둬요. 30초에서 1분쯤 걸려요. AI를 못 쓰면 503(C5031) |
 | `POST /resumes/{id}/projects/{project}/portfolio/{section}/revise` `{ revision }` | 포트폴리오 항목 하나를 AI로 고치기(`shorter`, `longer`, `numbers`, `formal`, `list`, `story`, `rewrite`) |
 | `PUT /resumes/{id}/projects` `{ projects: [{ repo, name, headline, summary, role, stack, problems, portfolio? }] }` | 프로젝트 경험과 포트폴리오를 직접 고쳐 저장. repo로 맞춰서 레포, 주소, 공개 여부, 팀이나 개인, 기간은 저장된 값을 두고, 제목이 빈 경험과 모르는 항목, 빈 항목은 빼요. portfolio를 보내지 않으면 포트폴리오는 그대로예요. 문단도 다시 만들어요 |
@@ -192,7 +193,7 @@ CREATE TABLE login_history (
 | `POST /admin/crawl?target=all` | 공고와 블로그를 바로 모아요(202). target은 all, postings, blogs. 이미 돌고 있으면 409(C4093) |
 | `GET /admin/crawl/sources` | 모으는 곳과 마지막 결과(때, 더한 수, 오류) |
 
-AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github`, `POST /resumes/{id}/projects/{project}/revise`, `POST .../portfolio`, `POST .../portfolio/{section}/revise`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
+AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github`, `POST /resumes/{id}/projects`, `POST /resumes/{id}/projects/{project}/revise`, `POST .../portfolio`, `POST .../portfolio/{section}/revise`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
 
 ## AI
 
@@ -220,10 +221,10 @@ AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github
 
 AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진행률을 남겨요(`progress` 도메인).
 
-- 동기 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github`, `POST .../projects/{project}/revise`, `POST .../portfolio`, `POST .../portfolio/{section}/revise`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`): 화면이 `X-Progress-Id` 헤더(`[A-Za-z0-9-]{8,64}`)를 붙이면, 요청이 끝날 때까지 `GET /progress/{id}`로 `{ progress, stage, status }`를 물어요. 계정마다 따로 둬서 남의 진행률은 읽을 수 없고, 시작 전이면 0%, waiting이에요.
+- 동기 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github`, `POST /resumes/{id}/projects`, `POST .../projects/{project}/revise`, `POST .../portfolio`, `POST .../portfolio/{section}/revise`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`): 화면이 `X-Progress-Id` 헤더(`[A-Za-z0-9-]{8,64}`)를 붙이면, 요청이 끝날 때까지 `GET /progress/{id}`로 `{ progress, stage, status }`를 물어요. 계정마다 따로 둬서 남의 진행률은 읽을 수 없고, 시작 전이면 0%, waiting이에요.
 - 리포트: `GET /reports/{id}`에 `progress`와 `stage`가 붙어요. done이면 100, done이에요.
 - 저장: Redis `progress:user:이메일:아이디`, `progress:report:아이디`에 15분 동안 둬요. 서버가 여러 대여도 같은 값이에요. 1% 이상 바뀌거나 단계가 바뀔 때만 써요.
-- 계산(`Progress`): 단계마다 구간을 정해요. 이력서는 reading 0에서 12(링크는 15), analyzing 92까지, saving 99까지. GitHub 이력서는 reading 20까지(레포를 하나 읽을 때마다), analyzing 92까지를 레포 수로 나누고, saving 99까지. 경험 고치기와 포트폴리오 항목 고치기는 preparing 20, revising 97, saving 99, 포트폴리오 쓰기는 preparing 15, writingPortfolio 97, saving 99예요. 리포트는 queued 0에서 5, preparing 10, calculating 20, writing 96, saving 99. 서류 검증은 preparing 8, reviewing 97. 예상 질문은 preparing 8, writingQuestions 98. 채점은 질문이 없으면 writingQuestions 5에서 50을 먼저 하고 grading 97까지예요. 끝나면 100, done이고 실패하면 status가 failed예요. 진행률은 줄지 않아요.
+- 계산(`Progress`): 단계마다 구간을 정해요. 이력서는 reading 0에서 12(링크는 15), analyzing 92까지, saving 99까지. GitHub 이력서와 레포 더하기는 reading 20까지(레포를 하나 읽을 때마다), analyzing 92까지(레포마다 경험과 포트폴리오 두 몫으로 나눠 나란히 써요), saving 99까지. 경험 고치기와 포트폴리오 항목 고치기는 preparing 20, revising 97, saving 99, 포트폴리오 쓰기는 preparing 15, writingPortfolio 97, saving 99예요. 리포트는 queued 0에서 5, preparing 10, calculating 20, writing 96, saving 99. 서류 검증은 preparing 8, reviewing 97. 예상 질문은 preparing 8, writingQuestions 98. 채점은 질문이 없으면 writingQuestions 5에서 50을 먼저 하고 grading 97까지예요. 끝나면 100, done이고 실패하면 status가 failed예요. 진행률은 줄지 않아요.
 - AI 단계 안(`AiService.generate`): AI 답을 스트림으로 받아요(OpenAI `stream: true`의 `response.output_text.delta`, Claude `stream: true`의 `content_block_delta`). 첫 글자가 오기 전(모델이 생각하는 동안)은 단계의 25%까지 시간에 따라 천천히 오르고, 글자가 오기 시작하면 받은 글자 수를 어림한 답 길이(expectedChars)로 나눠 채워요. 어림한 길이는 이력서가 원문 길이, 리포트가 갭 수, 서류 검증이 문단 길이, 질문이 3600자, 채점이 1500자예요. 실제 답이 더 짧으면 끝에서 한 번에 100%로 가요.
 - 일반 응답: `/api/*` 응답은 다 만든 뒤에 `Content-Length`와 `ETag`를 붙여요(`ShallowEtagHeaderFilter`, `common/web`). 화면은 받은 바이트를 Content-Length로 나눠 불러오는 정도를 퍼센트로 보여주고, 같은 응답이면 304로 다시 받지 않아요.
 - 스트림은 이벤트를 받기 전 429, 5xx, 연결 오류면 한 번 더 보내고, 전체 시간이 `AI_TIMEOUT_SECONDS`(기본 180초)를 넘으면 끊어요.
@@ -368,7 +369,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - 서버 기능 조회(/config)
 - 기업 목록, 공고 목록과 검색과 정렬(적합도 포함), 공고 하나
 - PDF, GitHub, 노션 서류 올리기와 역량, 문단 뽑기, 역량 고치기, 대표 이력서, 서류 지우기
-- GitHub 계정 연결(비공개 레포 포함)과 고른 레포로 이력서와 포트폴리오 만들기, 경험마다 AI로 고치기와 더하기, 직접 고치기, 프로젝트마다 포트폴리오 여덟 항목 쓰기와 항목마다 고치기
+- GitHub 계정 연결(비공개 레포 포함)과 고른 레포로 이력서와 포트폴리오를 함께 만들기와 만든 서류에 레포 더하기, 경험마다 AI로 고치기와 더하기, 직접 고치기, 프로젝트마다 포트폴리오 여덟 항목 쓰기와 항목마다 고치기
 - 진단 리포트(202와 폴링), 재진단, 내 리포트 목록, 지우기
 - 서류 검증(자기소개서, 이력서, 포트폴리오), 예상 면접 질문, 연습 답변 채점
 - 보완 계획, 면접 노트, 역량 이름 추천, 기술 블로그 요약

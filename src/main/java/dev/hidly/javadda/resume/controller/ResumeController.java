@@ -66,11 +66,20 @@ public class ResumeController {
     }
 
     @PostMapping("/github")
-    @Operation(summary = "연결한 GitHub 계정의 레포(비공개 포함, 3개까지)로 이력서와 포트폴리오 만들기")
+    @Operation(summary = "연결한 GitHub 계정의 레포(비공개 포함, 3개까지)로 이력서와 포트폴리오를 함께 만들기")
     public GlobalResponse<ResumeResponseDto> createFromGithub(@Valid @RequestBody ResumeGithubRequestDto resumeGithubRequestDto,
                                                               @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
                                                               @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
         return resumeService.createFromGithub(SecurityUtil.getUsername(), resumeGithubRequestDto, aiModel, progressId);
+    }
+
+    @PostMapping("/{id}/projects")
+    @Operation(summary = "GitHub로 만든 서류에 레포(3개까지, 서류 하나에 6개까지)를 더해 프로젝트 경험과 포트폴리오 쓰기")
+    public GlobalResponse<ResumeResponseDto> addGithubProjects(@PathVariable Long id,
+                                                               @Valid @RequestBody ResumeGithubRequestDto resumeGithubRequestDto,
+                                                               @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                               @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return resumeService.addGithubProjects(SecurityUtil.getUsername(), id, resumeGithubRequestDto, aiModel, progressId);
     }
 
     @PostMapping("/{id}/projects/{project}/revise")

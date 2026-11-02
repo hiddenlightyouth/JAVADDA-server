@@ -50,6 +50,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -58,6 +62,10 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class ResumeService {
     private static final int MAX_NAME = 500;
+    /** GitHub로 만든 서류 하나에 둘 수 있는 프로젝트 수예요. 만들 때는 3개까지 고르고, 뒤에 더해서 여기까지 늘려요. */
+    public static final int MAX_GITHUB_PROJECTS = 6;
+    /** 레포마다 AI를 나란히 불러요. */
+    private static final ExecutorService PARALLEL = Executors.newVirtualThreadPerTaskExecutor();
     /** 문단으로 풀 때 걷어 내는 마크다운 기호(머리글, 굵게, 인용, 목록 기호)예요. */
     private static final Pattern MARKDOWN_MARKS = Pattern.compile("(?m)^\\s*(?:#{1,6}\\s+|>\\s?|[-*+]\\s+)|\\*\\*");
 
@@ -157,16 +165,87 @@ public class ResumeService {
     }
 
     /**
-     * 연결한 GitHub 계정으로 고른 레포(비공개 포함, 3개까지)를 읽고, 레포마다 이력서의 프로젝트 경험과 역량을 AI로 써서 서류 하나로 저장해요.
-     * 레포마다 AI를 한 번씩 불러서 1분이 넘게 걸릴 수 있어요. 진행률은 reading(재료 모으기) 0에서 20, analyzing 92까지(레포마다 나눠요), saving 99까지예요.
+     * 연결한 GitHub 계정으로 고른 레포(비공개 포함, 3개까지)를 읽고, 레포마다 이력서의 프로젝트 경험과 포트폴리오, 역량을 AI로 써서 서류 하나로 저장해요.
+     * 레포마다 나란히 AI를 불러도 1분이 넘게 걸릴 수 있어요. 진행률은 writeProjects를 따르고, saving 99까지예요.
      */
     public GlobalResponse<ResumeResponseDto> createFromGithub(String email, ResumeGithubRequestDto request, String aiModel, String progressId) {
         Optional<AiService.AiModel> model = aiService.resolve(aiModel);
         Progress progress = progressService.forRequest(email, progressId);
         User user = authService.getUserEntity(email);
-        List<String> repos = new ArrayList<>();
+        List<String> repos = repoNames(request.getRepos(), List.of(), progress);
+
+        Resume resume = tracked(progress, () -> {
+            WrittenProjects written = writeProjects(user, repos, model, progress);
+            progress.stage("saving", 92, 99);
+            List<ResumeProjectDto> projects = written.projects();
+            if (written.skills().isEmpty() && projects.stream().allMatch(project -> project.getProblems().isEmpty())) {
+                throw new ResumeParseFailedException();
+            }
+            String link = projects.size() == 1 ? projects.getFirst().getUrl() : "https://github.com/" + written.login();
+            return resumeRepository.save(
+                    Resume.builder()
+                            .user(user)
+                            .name(nameOf(projects))
+                            .source(ResumeSource.GITHUB)
+                            .link(link)
+                            .uploadedAt(LocalDateTime.now())
+                            .skills(mergedSkills(List.of(), written.skills()))
+                            .paragraphs(paragraphsOf(projects))
+                            .projects(projects)
+                            .analyzedBy(written.byAi() ? model.map(AiService.AiModel::id).orElse(ResumeAiAnalyzer.RULES) : ResumeAiAnalyzer.RULES)
+                            .primary(!resumeRepository.existsByUserAndPrimaryTrue(user))
+                            .build()
+            );
+        });
+        log.info("[createFromGithub] GitHub 서류 등록: {} ({}개 레포, {}개 역량, {})", email, repos.size(), resume.getSkills().size(), resume.getAnalyzedBy());
+
+        return GlobalResponse.ok(ResumeResponseDto.from(resume));
+    }
+
+    /**
+     * GitHub로 만든 서류에 레포를 더해요. 더한 레포마다 프로젝트 경험과 포트폴리오를 써서 뒤에 붙이고, 역량은 숙련도가 높은 쪽으로 합쳐요.
+     * 이미 있는 레포는 빼고, 서류 하나에 프로젝트는 MAX_GITHUB_PROJECTS개까지예요. 진행률은 만들 때와 같아요.
+     */
+    public GlobalResponse<ResumeResponseDto> addGithubProjects(String email, Long id, ResumeGithubRequestDto request, String aiModel, String progressId) {
+        Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
+        User user = authService.getUserEntity(email);
+        Resume resume = getResumeEntity(user, id);
+        List<ResumeProjectDto> current = resume.getProjects() == null ? List.of() : resume.getProjects();
+        List<String> repos = repoNames(request.getRepos(), current.stream().map(ResumeProjectDto::getRepo).toList(), progress);
+        if (resume.getSource() != ResumeSource.GITHUB || repos.isEmpty() || current.size() + repos.size() > MAX_GITHUB_PROJECTS) {
+            progress.fail();
+            throw new InvalidParameterException();
+        }
+
+        Resume saved = tracked(progress, () -> {
+            WrittenProjects written = writeProjects(user, repos, model, progress);
+            progress.stage("saving", 92, 99);
+            return transactionTemplate.execute(status -> {
+                Resume target = getResumeEntity(user, id);
+                List<ResumeProjectDto> next = copyProjects(target.getProjects());
+                next.addAll(written.projects());
+                target.setProjects(next);
+                target.setParagraphs(paragraphsOf(next));
+                target.setSkills(mergedSkills(target.getSkills(), written.skills()));
+                target.setName(nameOf(next));
+                if (next.size() > 1) {
+                    target.setLink("https://github.com/" + written.login());
+                }
+                return target;
+            });
+        });
+        log.info("[addGithubProjects] GitHub 서류에 레포 더함: {} ({}개 레포)", email, repos.size());
+
+        return GlobalResponse.ok(ResumeResponseDto.from(saved));
+    }
+
+    /** 레포 이름을 확인하고, 같은 레포와 이미 있는 레포(skip)는 빼요. 잘못된 이름이면 레포 없음이에요. */
+    private static List<String> repoNames(List<String> requested, List<String> skip, Progress progress) {
         Map<String, Boolean> seen = new LinkedHashMap<>();
-        for (String repo : request.getRepos()) {
+        skip.forEach(repo -> seen.put(repo.toLowerCase(Locale.ROOT), true));
+        List<String> repos = new ArrayList<>();
+        for (String repo : requested) {
             String name = repo == null ? "" : repo.strip();
             if (!GithubRepoMaterials.isRepoName(name)) {
                 progress.fail();
@@ -176,61 +255,91 @@ public class ResumeService {
                 repos.add(name);
             }
         }
+        return repos;
+    }
 
-        Resume resume = tracked(progress, () -> {
-            progress.stage("reading", 0, 20);
-            GithubMaterials collected = githubService.withSession(user, session -> {
-                List<GithubRepoMaterials.Material> materials = new ArrayList<>();
-                for (String repo : repos) {
-                    materials.add(githubRepoMaterials.collect(session, repo));
-                    progress.fraction((double) materials.size() / repos.size());
-                }
-                return new GithubMaterials(session.login(), materials);
-            });
-
-            List<ResumeProjectDto> projects = new ArrayList<>();
-            Map<String, ResumeSkillDto> skills = new LinkedHashMap<>();
-            boolean byAi = false;
-            for (int index = 0; index < collected.materials().size(); index++) {
-                int size = collected.materials().size();
-                progress.stage("analyzing", 20 + 72 * index / size, 20 + 72 * (index + 1) / size);
-                ResumeProjectWriter.Result written = resumeProjectWriter.write(collected.materials().get(index), model, progress);
-                projects.add(written.project());
-                byAi |= written.byAi();
-                for (ResumeSkillDto skill : written.skills()) {
-                    skills.merge(skill.getName(), skill, (a, b) -> a.getLevel() >= b.getLevel() ? a : b);
-                }
+    /**
+     * 레포마다 재료를 모으고(reading 0에서 20), 레포마다 나란히 프로젝트 경험과 역량, 이어서 포트폴리오 여덟 항목을 AI로 써요(analyzing 92까지).
+     * 포트폴리오는 쓰지 못해도 서류는 만들어요. 그때는 화면의 포트폴리오 쓰기로 다시 써요.
+     */
+    private WrittenProjects writeProjects(User user, List<String> repos, Optional<AiService.AiModel> model, Progress progress) {
+        progress.stage("reading", 0, 20);
+        GithubMaterials collected = githubService.withSession(user, session -> {
+            List<GithubRepoMaterials.Material> materials = new ArrayList<>();
+            for (String repo : repos) {
+                materials.add(githubRepoMaterials.collect(session, repo));
+                progress.fraction((double) materials.size() / repos.size());
             }
-            progress.stage("saving", 92, 99);
-            if (skills.isEmpty() && projects.stream().allMatch(project -> project.getProblems().isEmpty())) {
-                throw new ResumeParseFailedException();
-            }
-
-            String name = projects.size() == 1
-                    ? projects.getFirst().getName()
-                    : projects.getFirst().getName() + " 외 " + (projects.size() - 1) + "개 프로젝트";
-            String link = projects.size() == 1 ? projects.getFirst().getUrl() : "https://github.com/" + collected.login();
-            return resumeRepository.save(
-                    Resume.builder()
-                            .user(user)
-                            .name(name.length() <= MAX_NAME ? name : name.substring(0, MAX_NAME))
-                            .source(ResumeSource.GITHUB)
-                            .link(link)
-                            .uploadedAt(LocalDateTime.now())
-                            .skills(skills.values().stream()
-                                    .sorted(Comparator.comparing(ResumeSkillDto::getLevel).reversed())
-                                    .limit(40)
-                                    .toList())
-                            .paragraphs(paragraphsOf(projects))
-                            .projects(projects)
-                            .analyzedBy(byAi ? model.map(AiService.AiModel::id).orElse(ResumeAiAnalyzer.RULES) : ResumeAiAnalyzer.RULES)
-                            .primary(!resumeRepository.existsByUserAndPrimaryTrue(user))
-                            .build()
-            );
+            return new GithubMaterials(session.login(), materials);
         });
-        log.info("[createFromGithub] GitHub 서류 등록: {} ({}개 레포, {}개 역량, {})", email, repos.size(), resume.getSkills().size(), resume.getAnalyzedBy());
 
-        return GlobalResponse.ok(ResumeResponseDto.from(resume));
+        progress.stage("analyzing", 20, 92);
+        int size = collected.materials().size();
+        // 레포마다 경험과 포트폴리오 두 번 AI를 불러서, 진행률을 둘씩 나눠요.
+        List<Progress> parts = progress.split(size * 2);
+        List<CompletableFuture<ResumeProjectWriter.Result>> futures = new ArrayList<>();
+        for (int index = 0; index < size; index++) {
+            GithubRepoMaterials.Material material = collected.materials().get(index);
+            Progress projectPart = parts.get(index * 2);
+            Progress portfolioPart = parts.get(index * 2 + 1);
+            futures.add(CompletableFuture.supplyAsync(() -> {
+                ResumeProjectWriter.Result written = resumeProjectWriter.write(material, model, projectPart);
+                try {
+                    List<ResumePortfolioSectionDto> portfolio = portfolioWriter.write(material, written.project(), List.of(PortfolioSection.values()), model, portfolioPart);
+                    Map<String, ResumePortfolioSectionDto> sections = new LinkedHashMap<>();
+                    portfolio.forEach(section -> sections.put(section.getKey(), section));
+                    written.project().setPortfolio(ordered(sections));
+                } catch (RuntimeException e) {
+                    log.warn("[writeProjects] 포트폴리오를 쓰지 못함: {} ({})", material.repo(), e.getMessage());
+                }
+                portfolioPart.fraction(1);
+                return written;
+            }, PARALLEL));
+        }
+
+        List<ResumeProjectDto> projects = new ArrayList<>();
+        Map<String, ResumeSkillDto> skills = new LinkedHashMap<>();
+        boolean byAi = false;
+        for (CompletableFuture<ResumeProjectWriter.Result> future : futures) {
+            ResumeProjectWriter.Result written;
+            try {
+                written = future.join();
+            } catch (CompletionException e) {
+                throw e.getCause() instanceof RuntimeException cause ? cause : e;
+            }
+            projects.add(written.project());
+            byAi |= written.byAi();
+            for (ResumeSkillDto skill : written.skills()) {
+                skills.merge(skill.getName(), skill, (a, b) -> a.getLevel() >= b.getLevel() ? a : b);
+            }
+        }
+        return new WrittenProjects(collected.login(), projects, new ArrayList<>(skills.values()), byAi);
+    }
+
+    private record WrittenProjects(String login, List<ResumeProjectDto> projects, List<ResumeSkillDto> skills, boolean byAi) {
+    }
+
+    /** 같은 역량은 숙련도가 높은 쪽을 남기고, 숙련도 순서로 40개까지예요. */
+    private static List<ResumeSkillDto> mergedSkills(List<ResumeSkillDto> current, List<ResumeSkillDto> added) {
+        Map<String, ResumeSkillDto> skills = new LinkedHashMap<>();
+        for (ResumeSkillDto skill : current == null ? List.<ResumeSkillDto>of() : current) {
+            skills.merge(skill.getName(), skill, (a, b) -> a.getLevel() >= b.getLevel() ? a : b);
+        }
+        for (ResumeSkillDto skill : added) {
+            skills.merge(skill.getName(), skill, (a, b) -> a.getLevel() >= b.getLevel() ? a : b);
+        }
+        return skills.values().stream()
+                .sorted(Comparator.comparing(ResumeSkillDto::getLevel).reversed())
+                .limit(40)
+                .toList();
+    }
+
+    /** 프로젝트가 하나면 그 이름, 여럿이면 "첫 프로젝트 외 2개 프로젝트"예요. */
+    private static String nameOf(List<ResumeProjectDto> projects) {
+        String name = projects.size() == 1
+                ? projects.getFirst().getName()
+                : projects.getFirst().getName() + " 외 " + (projects.size() - 1) + "개 프로젝트";
+        return name.length() <= MAX_NAME ? name : name.substring(0, MAX_NAME);
     }
 
     /**
