@@ -4,6 +4,8 @@ import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.common.security.SecurityUtil;
 import dev.hidly.javadda.resume.data.dto.ResumeGithubRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeLinkRequestDto;
+import dev.hidly.javadda.resume.data.dto.ResumePortfolioRequestDto;
+import dev.hidly.javadda.resume.data.dto.ResumePortfolioReviseRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeProjectReviseRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeProjectsRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeResponseDto;
@@ -78,6 +80,24 @@ public class ResumeController {
                                                            @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
                                                            @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
         return resumeService.reviseProject(SecurityUtil.getUsername(), id, project, resumeProjectReviseRequestDto, aiModel, progressId);
+    }
+
+    @PostMapping("/{id}/projects/{project}/portfolio")
+    @Operation(summary = "GitHub 프로젝트의 포트폴리오 항목을 AI로 쓰기 (sections를 비우면 여덟 항목 모두)")
+    public GlobalResponse<ResumeResponseDto> writePortfolio(@PathVariable Long id, @PathVariable int project,
+                                                            @Valid @RequestBody(required = false) ResumePortfolioRequestDto resumePortfolioRequestDto,
+                                                            @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                            @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return resumeService.writePortfolio(SecurityUtil.getUsername(), id, project, resumePortfolioRequestDto, aiModel, progressId);
+    }
+
+    @PostMapping("/{id}/projects/{project}/portfolio/{section}/revise")
+    @Operation(summary = "포트폴리오 항목 하나를 AI로 고치기 (shorter, longer, numbers, formal, list, story, rewrite)")
+    public GlobalResponse<ResumeResponseDto> revisePortfolio(@PathVariable Long id, @PathVariable int project, @PathVariable String section,
+                                                             @Valid @RequestBody ResumePortfolioReviseRequestDto resumePortfolioReviseRequestDto,
+                                                             @RequestHeader(value = AI_MODEL_HEADER, required = false) String aiModel,
+                                                             @RequestHeader(value = PROGRESS_HEADER, required = false) String progressId) {
+        return resumeService.revisePortfolio(SecurityUtil.getUsername(), id, project, section, resumePortfolioReviseRequestDto, aiModel, progressId);
     }
 
     @PutMapping("/{id}/projects")

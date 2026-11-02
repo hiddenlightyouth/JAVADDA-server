@@ -32,4 +32,7 @@ public class ResumeProjectDto {
     private List<String> stack = new ArrayList<>();
     @Builder.Default
     private List<ResumeProblemDto> problems = new ArrayList<>();
+    /** 포트폴리오 항목. 만들기 전이면 비어 있어요(예전에 저장한 것은 null일 수 있어요). */
+    @Builder.Default
+    private List<ResumePortfolioSectionDto> portfolio = new ArrayList<>();
 }

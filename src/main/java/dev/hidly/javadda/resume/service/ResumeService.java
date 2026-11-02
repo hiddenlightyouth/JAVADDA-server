@@ -11,6 +11,9 @@ import dev.hidly.javadda.progress.service.ProgressService;
 import dev.hidly.javadda.resume.data.dto.ResumeGithubRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeLinkRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeProblemDto;
+import dev.hidly.javadda.resume.data.dto.ResumePortfolioRequestDto;
+import dev.hidly.javadda.resume.data.dto.ResumePortfolioReviseRequestDto;
+import dev.hidly.javadda.resume.data.dto.ResumePortfolioSectionDto;
 import dev.hidly.javadda.resume.data.dto.ResumeProjectDto;
 import dev.hidly.javadda.resume.data.dto.ResumeProjectReviseRequestDto;
 import dev.hidly.javadda.resume.data.dto.ResumeProjectsRequestDto;
@@ -19,6 +22,8 @@ import dev.hidly.javadda.resume.data.dto.ResumeShelfResponseDto;
 import dev.hidly.javadda.resume.data.dto.ResumeSkillDto;
 import dev.hidly.javadda.resume.data.dto.ResumeSkillsRequestDto;
 import dev.hidly.javadda.resume.data.entity.Resume;
+import dev.hidly.javadda.resume.data.enums.PortfolioRevision;
+import dev.hidly.javadda.resume.data.enums.PortfolioSection;
 import dev.hidly.javadda.resume.data.enums.ProjectRevision;
 import dev.hidly.javadda.resume.data.enums.ResumeSource;
 import dev.hidly.javadda.resume.data.exception.ResumeFileInvalidException;
@@ -45,12 +50,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ResumeService {
     private static final int MAX_NAME = 500;
+    /** 문단으로 풀 때 걷어 내는 마크다운 기호(머리글, 굵게, 인용, 목록 기호)예요. */
+    private static final Pattern MARKDOWN_MARKS = Pattern.compile("(?m)^\\s*(?:#{1,6}\\s+|>\\s?|[-*+]\\s+)|\\*\\*");
 
     private final ResumeRepository resumeRepository;
     private final AuthService authService;
@@ -62,6 +71,7 @@ public class ResumeService {
     private final GithubService githubService;
     private final GithubRepoMaterials githubRepoMaterials;
     private final ResumeProjectWriter resumeProjectWriter;
+    private final PortfolioWriter portfolioWriter;
     private final TransactionTemplate transactionTemplate;
 
     // ---------- 다른 도메인이 쓰는 조회 ----------
@@ -257,26 +267,128 @@ public class ResumeService {
             progress.stage("revising", 20, 97);
             ResumeProblemDto written = resumeProjectWriter.revise(material, project, current, avoid, revision, model, progress);
             progress.stage("saving", 97, 99);
-            return transactionTemplate.execute(status -> {
-                Resume target = getResumeEntity(user, id);
-                List<ResumeProjectDto> next = copyProjects(target.getProjects());
-                if (projectIndex >= next.size()) {
-                    throw new InvalidParameterException();
-                }
-                List<ResumeProblemDto> problems = next.get(projectIndex).getProblems();
+            return saveProject(user, id, projectIndex, target -> {
+                List<ResumeProblemDto> problems = target.getProblems();
                 if (adding || problemIndex >= problems.size()) {
                     problems.add(written);
                 } else {
                     problems.set(problemIndex, written);
                 }
-                target.setProjects(next);
-                target.setParagraphs(paragraphsOf(next));
-                return target;
             });
         });
         log.info("[reviseProject] 프로젝트 경험 고침: {} ({}, {})", email, project.getRepo(), revision.getValue());
 
         return GlobalResponse.ok(ResumeResponseDto.from(saved));
+    }
+
+    /**
+     * GitHub 프로젝트의 포트폴리오 항목을 AI로 써요. 고른 항목만 새로 쓰고 나머지 항목은 그대로 둬요(비우면 여덟 항목 모두).
+     * 여덟 항목을 한 번에 쓰면 30초에서 1분쯤 걸려요. 진행률은 preparing 15, writingPortfolio 97, saving 99예요.
+     */
+    public GlobalResponse<ResumeResponseDto> writePortfolio(String email, Long id, int projectIndex, ResumePortfolioRequestDto request,
+                                                            String aiModel, String progressId) {
+        Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
+        User user = authService.getUserEntity(email);
+        ResumeProjectDto project = projectAt(getResumeEntity(user, id), projectIndex, progress);
+        List<String> keys = request == null || request.getSections() == null ? List.of() : request.getSections();
+        List<PortfolioSection> sections = keys.isEmpty()
+                ? List.of(PortfolioSection.values())
+                : keys.stream().map(key -> PortfolioSection.from(key).orElseThrow(InvalidParameterException::new)).distinct().toList();
+
+        Resume saved = tracked(progress, () -> {
+            progress.stage("preparing", 0, 15);
+            GithubRepoMaterials.Material material = githubService.withSession(user, session -> githubRepoMaterials.cached(session, project.getRepo()));
+            progress.stage("writingPortfolio", 15, 97);
+            List<ResumePortfolioSectionDto> written = portfolioWriter.write(material, project, sections, model, progress);
+            progress.stage("saving", 97, 99);
+            return saveProject(user, id, projectIndex, target -> {
+                Map<String, ResumePortfolioSectionDto> merged = new LinkedHashMap<>();
+                portfolioOf(target).forEach(section -> merged.put(section.getKey(), section));
+                written.forEach(section -> merged.put(section.getKey(), section));
+                target.setPortfolio(ordered(merged));
+            });
+        });
+        log.info("[writePortfolio] 포트폴리오 작성: {} ({}, {}개 항목)", email, project.getRepo(), sections.size());
+
+        return GlobalResponse.ok(ResumeResponseDto.from(saved));
+    }
+
+    /** 포트폴리오 항목 하나를 요청대로 고쳐 써요. 진행률은 preparing 20, revising 97, saving 99예요. */
+    public GlobalResponse<ResumeResponseDto> revisePortfolio(String email, Long id, int projectIndex, String sectionKey,
+                                                             ResumePortfolioReviseRequestDto request, String aiModel, String progressId) {
+        Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
+        User user = authService.getUserEntity(email);
+        ResumeProjectDto project = projectAt(getResumeEntity(user, id), projectIndex, progress);
+        PortfolioSection section = PortfolioSection.from(sectionKey).orElse(null);
+        PortfolioRevision revision = PortfolioRevision.from(request.getRevision()).orElse(null);
+        if (section == null || revision == null) {
+            progress.fail();
+            throw new InvalidParameterException();
+        }
+        String current = portfolioOf(project).stream()
+                .filter(item -> section.getValue().equals(item.getKey()))
+                .map(ResumePortfolioSectionDto::getContent)
+                .findFirst()
+                .orElse("");
+
+        Resume saved = tracked(progress, () -> {
+            progress.stage("preparing", 0, 20);
+            GithubRepoMaterials.Material material = githubService.withSession(user, session -> githubRepoMaterials.cached(session, project.getRepo()));
+            progress.stage("revising", 20, 97);
+            ResumePortfolioSectionDto written = portfolioWriter.revise(material, section, current, revision, model, progress);
+            progress.stage("saving", 97, 99);
+            return saveProject(user, id, projectIndex, target -> {
+                Map<String, ResumePortfolioSectionDto> merged = new LinkedHashMap<>();
+                portfolioOf(target).forEach(item -> merged.put(item.getKey(), item));
+                merged.put(written.getKey(), written);
+                target.setPortfolio(ordered(merged));
+            });
+        });
+        log.info("[revisePortfolio] 포트폴리오 고침: {} ({}, {}, {})", email, project.getRepo(), section.getValue(), revision.getValue());
+
+        return GlobalResponse.ok(ResumeResponseDto.from(saved));
+    }
+
+    private static ResumeProjectDto projectAt(Resume resume, int index, Progress progress) {
+        List<ResumeProjectDto> projects = resume.getProjects() == null ? List.of() : resume.getProjects();
+        if (index < 0 || index >= projects.size()) {
+            progress.fail();
+            throw new InvalidParameterException();
+        }
+        return projects.get(index);
+    }
+
+    /** 프로젝트 하나를 고쳐 저장하고 문단을 다시 만들어요. AI가 쓰는 동안은 트랜잭션을 잡지 않고, 저장할 때 서류를 다시 읽어요. */
+    private Resume saveProject(User user, Long id, int projectIndex, Consumer<ResumeProjectDto> change) {
+        return transactionTemplate.execute(status -> {
+            Resume target = getResumeEntity(user, id);
+            List<ResumeProjectDto> next = copyProjects(target.getProjects());
+            if (projectIndex >= next.size()) {
+                throw new InvalidParameterException();
+            }
+            change.accept(next.get(projectIndex));
+            target.setProjects(next);
+            target.setParagraphs(paragraphsOf(next));
+            return target;
+        });
+    }
+
+    private static List<ResumePortfolioSectionDto> portfolioOf(ResumeProjectDto project) {
+        return project.getPortfolio() == null ? List.of() : project.getPortfolio();
+    }
+
+    /** 항목 순서(PortfolioSection)대로 늘어놓고, 모르는 항목은 빼요. */
+    private static List<ResumePortfolioSectionDto> ordered(Map<String, ResumePortfolioSectionDto> sections) {
+        List<ResumePortfolioSectionDto> result = new ArrayList<>();
+        for (PortfolioSection section : PortfolioSection.values()) {
+            ResumePortfolioSectionDto item = sections.get(section.getValue());
+            if (item != null && item.getContent() != null && !item.getContent().isBlank()) {
+                result.add(PortfolioWriter.sectionOf(section, item.getContent()));
+            }
+        }
+        return result;
     }
 
     /** 사용자가 직접 고친 프로젝트 경험을 저장해요. 레포, 주소, 공개 여부, 팀이나 개인, 기간은 저장된 값을 그대로 두고, 제목이 빈 경험은 빼요. */
@@ -310,6 +422,14 @@ public class ResumeService {
                                         .build()))
                                 .filter(item -> !item.getTitle().isEmpty())
                                 .toList()));
+                        if (edited.getPortfolio() != null) {
+                            Map<String, ResumePortfolioSectionDto> sections = new LinkedHashMap<>();
+                            edited.getPortfolio().forEach(item -> sections.put(item.getKey(), ResumePortfolioSectionDto.builder()
+                                    .key(item.getKey())
+                                    .content(PortfolioWriter.clean(item.getContent()))
+                                    .build()));
+                            project.setPortfolio(ordered(sections));
+                        }
                     });
         }
         resume.setProjects(next);
@@ -334,6 +454,7 @@ public class ResumeService {
                     .role(project.getRole())
                     .stack(new ArrayList<>(project.getStack()))
                     .problems(new ArrayList<>(project.getProblems()))
+                    .portfolio(new ArrayList<>(portfolioOf(project)))
                     .build());
         }
         return copy;
@@ -374,6 +495,9 @@ public class ResumeService {
                 appendPart(text, "효과", problem.getEffect());
                 appendPart(text, "판단", problem.getDecision());
                 paragraphs.add(text.toString());
+            }
+            for (ResumePortfolioSectionDto section : portfolioOf(project)) {
+                paragraphs.add("포트폴리오 " + section.getTitle() + "\n" + MARKDOWN_MARKS.matcher(section.getContent()).replaceAll(""));
             }
         }
         return paragraphs;

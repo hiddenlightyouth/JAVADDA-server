@@ -40,6 +40,21 @@ public class ResumeProjectsRequestDto {
         private List<@Size(max = 100) String> stack;
         @Size(max = 8)
         private List<@Valid Problem> problems;
+        /** 없으면 포트폴리오는 그대로 둬요. */
+        @Size(max = 8)
+        private List<@Valid PortfolioSection> portfolio;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PortfolioSection {
+        @NotNull
+        @Size(max = 20)
+        private String key;
+        @Size(max = 8000)
+        private String content;
     }
 
     @Data
