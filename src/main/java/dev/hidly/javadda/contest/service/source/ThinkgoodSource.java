@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -52,7 +54,7 @@ public class ThinkgoodSource implements ContestSource {
                         fields.isBlank() ? List.of() : Arrays.stream(fields.split(",")).map(String::strip).toList(),
                         dateOf(item.path("accept_dt").asString("")),
                         dateOf(item.path("finish_dt").asString("")),
-                        null,
+                        posterOf(item),
                         item.path("prize_money").asString(null)));
             }
             int total = root.path("totalcnt").asInt(0);
@@ -61,6 +63,17 @@ public class ThinkgoodSource implements ContestSource {
             }
         }
         return contests;
+    }
+
+    /** 포스터 주소예요. 목록에 파일 자리(poster_path)와 이름(poster_name)이 따로 와서, 씽굿 화면이 쓰는 그림 주소로 이어요. 없으면 null이에요. */
+    private static String posterOf(JsonNode item) {
+        String path = item.path("poster_path").asString("");
+        String name = item.path("poster_name").asString("");
+        if (path.isBlank() || !name.matches("[A-Za-z0-9._-]+")) {
+            return null;
+        }
+        return "https://www.thinkcontest.com/thinkgood/common/display.do?filepath="
+                + URLEncoder.encode(path, StandardCharsets.UTF_8).replace("%2F", "/") + "&filename=" + name;
     }
 
     /** "2026-11-30 23:59:00.0"의 날짜만 읽어요. */

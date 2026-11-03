@@ -255,8 +255,8 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 - 공모전(`ContestCrawler`): 모으기가 ALL이나 CONTESTS일 때(모으지 않고 띄울 때의 COMPANIES는 공모전이 하나도 없을 때만) 네 사이트의 목록만 읽어요. 상세 페이지는 읽지 않고 AI도 쓰지 않아요. 한 사이트가 실패해도 나머지는 저장해요. 같은 사이트의 다음 쪽은 `crawl.request-delay-ms` 뒤에 불러요.
   - 링커리어: 화면이 쓰는 GraphQL(`api.linkareer.com/graphql`, `activities`, activityTypeID 3, status OPEN)을 50개씩 20쪽까지. 날짜는 밀리초예요.
   - 캠퍼스픽: 목록 API(`api2.campuspick.com/find/activity/list`, 폼 POST, target 1, sort deadline)를 50개씩 읽고, 마감한 것만 남은 쪽에서 멈춰요. 분야는 번호(101 기획/아이디어부터 109 기타)라 `CampuspickSource.CATEGORIES`로 이름으로 바꿔요.
-  - 위비티: 목록 HTML(`?c=find&s=1&gp=쪽`)을 30쪽까지 정규식(`WevitySource.ROW`)으로 읽어요. 마감일 대신 D-28만 있어서 오늘에서 셈하고, 다른 사이트에 마감일이 있으면 그쪽을 믿어요.
-  - 씽굿: 목록 JSON(`thinkcontest.com/thinkgood/user/contest/subList.do`, searchProcess ING)을 한 쪽 10개씩 60쪽까지. 상금은 씽굿만 줘요.
+  - 위비티: 목록 HTML(`?c=find&s=1&gp=쪽`)을 30쪽까지 정규식(`WevitySource.ROW`)으로 읽어요. 마감일 대신 D-28만 있어서 오늘에서 셈하고, 다른 사이트에 마감일이 있으면 그쪽을 믿어요. 목록에 포스터가 없어서 위비티에만 있는 공모전은 그림이 없어요.
+  - 씽굿: 목록 JSON(`thinkcontest.com/thinkgood/user/contest/subList.do`, searchProcess ING)을 한 쪽 10개씩 60쪽까지. 상금은 씽굿만 줘요. 포스터는 목록의 poster_path와 poster_name을 씽굿 그림 주소(`/thinkgood/common/display.do`)로 이어요.
   - 같은 공모전: 제목을 소문자로 바꾸고 "(~11/10)" 같은 꼬리와 글자, 숫자가 아닌 것을 지운 값의 해시(`c-...`)가 아이디예요. 사이트가 달라도 이 값이 같으면 한 줄로 합치고, links에 사이트마다 주소를 더하고 주최, 그림, 상금, 시작일은 빈 칸만 채워요.
   - 분야(`ContestCategory`): it, idea, marketing, video, design, naming, writing, science, startup, thesis, arts, etc예요. 사이트의 분야 이름을 / 와 쉼표로 나눈 낱말마다 맞추고, 제목에 해커톤, 코딩, 소프트웨어, 앱 개발 같은 말이 있으면 it을 더해요. 모을 때마다 그날 읽은 사이트들로 다시 정해요.
   - 마감이 지나고 7일이 지났거나, 마감을 모르는데 30일 동안 어느 사이트에도 없으면 지워요.
