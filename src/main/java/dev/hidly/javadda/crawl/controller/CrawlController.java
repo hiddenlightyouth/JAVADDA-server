@@ -24,12 +24,13 @@ public class CrawlController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
-    @Operation(summary = "공고와 기술 블로그 바로 모으기 (관리자, target은 all, postings, blogs)")
+    @Operation(summary = "공고와 기술 블로그, 공모전 바로 모으기 (관리자, target은 all, postings, blogs, contests)")
     public GlobalResponse<Void> start(@RequestParam(defaultValue = "all") String target) {
         CrawlService.Target value = switch (target.toLowerCase()) {
             case "all" -> CrawlService.Target.ALL;
             case "postings" -> CrawlService.Target.POSTINGS;
             case "blogs" -> CrawlService.Target.BLOGS;
+            case "contests" -> CrawlService.Target.CONTESTS;
             default -> throw new InvalidParameterException();
         };
         return crawlService.start(value);

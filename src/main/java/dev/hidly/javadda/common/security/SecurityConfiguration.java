@@ -72,7 +72,8 @@ public class SecurityConfiguration {
                                 "/api/v1/postings/*",
                                 "/api/v1/skills",
                                 "/api/v1/blogs",
-                                "/api/v1/blogs/outlook"
+                                "/api/v1/blogs/outlook",
+                                "/api/v1/contests"
                         ).permitAll()
                         .requestMatchers("/api/v1/product/**").hasRole("USER")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

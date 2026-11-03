@@ -30,7 +30,8 @@ public class CrawlHttp {
             "boards-api.greenhouse.io", "api-public.toss.im", "toss.im", "toss.tech",
             "careers.kakao.com", "tech.kakao.com", "career.woowahan.com", "techblog.woowahan.com",
             "recruit.navercorp.com", "d2.naver.com", "careers.linecorp.com", "techblog.lycorp.co.jp",
-            "career.greetinghr.com", "musinsacareers.com", "medium.com", "techblog.musinsa.com", "work24.go.kr", "opendata.alio.go.kr", "apis.data.go.kr", "careers.yanolja.co");
+            "career.greetinghr.com", "musinsacareers.com", "medium.com", "techblog.musinsa.com", "work24.go.kr", "opendata.alio.go.kr", "apis.data.go.kr", "careers.yanolja.co",
+            "api.linkareer.com", "api2.campuspick.com", "wevity.com", "thinkcontest.com");
 
     private final ObjectMapper objectMapper;
     private final HttpClient client = HttpClient.newBuilder()
@@ -73,6 +74,14 @@ public class CrawlHttp {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{}")), url);
         return json(body, url);
+    }
+
+    /** 본문을 담아 POST로 부르는 목록 API(공모전 사이트)를 불러요. contentType은 JSON이나 폼이에요. */
+    public String post(String url, String contentType, String body, String accept) {
+        return send(HttpRequest.newBuilder(uriOf(url))
+                .header("Accept", accept)
+                .header("Content-Type", contentType)
+                .POST(HttpRequest.BodyPublishers.ofString(body)), url);
     }
 
     private static URI uriOf(String url) {

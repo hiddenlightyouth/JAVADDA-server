@@ -4,6 +4,8 @@ import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.company.data.entity.Company;
 import dev.hidly.javadda.company.service.CompanyService;
+import dev.hidly.javadda.contest.service.ContestCrawler;
+import dev.hidly.javadda.contest.service.ContestService;
 import dev.hidly.javadda.crawl.data.dto.CrawlSourceResponseDto;
 import dev.hidly.javadda.crawl.data.entity.CrawlSource;
 import dev.hidly.javadda.crawl.data.exception.CrawlRunningException;
@@ -21,14 +23,14 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 공고와 기술 블로그를 모으는 일을 묶어요. 정해진 시각(crawl.cron)에 돌고, 관리자가 바로 돌릴 수도 있어요.
+ * 공고와 기술 블로그, 공모전을 모으는 일을 묶어요. 정해진 시각(crawl.cron)에 돌고, 관리자가 바로 돌릴 수도 있어요.
  * 한 번에 하나만 돌고, 한 곳이 실패해도 다른 곳은 계속 모아요. AI는 서버의 기본 모델을 써요.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class CrawlService {
-    public enum Target { ALL, POSTINGS, BLOGS, COMPANIES }
+    public enum Target { ALL, POSTINGS, BLOGS, CONTESTS, COMPANIES }
 
     private final CrawlSourceRepository crawlSourceRepository;
     private final CompanyService companyService;
@@ -38,6 +40,8 @@ public class CrawlService {
     private final PostingService postingService;
     private final AiService aiService;
     private final CompanyClassifier companyClassifier;
+    private final ContestCrawler contestCrawler;
+    private final ContestService contestService;
     private final CrawlProperties properties;
     private final ThreadPoolTaskExecutor taskExecutor;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -75,11 +79,24 @@ public class CrawlService {
             boolean blogAdded = false;
             for (CrawlSource source : crawlSourceRepository.findAllByEnabledTrueOrderByIdAsc()) {
                 boolean blog = source.getKind().isBlog();
-                if (target == Target.COMPANIES || (target == Target.POSTINGS && blog) || (target == Target.BLOGS && !blog)) {
+                if (target == Target.COMPANIES || target == Target.CONTESTS
+                        || (target == Target.POSTINGS && blog) || (target == Target.BLOGS && !blog)) {
                     continue;
                 }
                 collected |= runSource(source, model) && !blog;
                 blogAdded |= blog && source.getLastAdded() > 0;
+            }
+            // 공모전은 목록만 읽어서 AI를 쓰지 않아요. 모으지 않고 띄울 때(COMPANIES)도 하나도 없으면 한 번 모아요.
+            if (target == Target.ALL || target == Target.CONTESTS || (target == Target.COMPANIES && contestService.isEmpty())) {
+                try {
+                    contestCrawler.crawl();
+                } catch (RuntimeException e) {
+                    log.warn("[run] 공모전 모으기 실패: {}", e.getMessage());
+                }
+            }
+            if (target == Target.CONTESTS) {
+                log.info("[run] 모으기 끝: {}", target);
+                return;
             }
             if (target != Target.POSTINGS) {
                 // 블로그 모으기가 끝난 뒤, 새 글이 있었거나 오래되었으면 모든 블로그를 묶은 총정리를 다시 써요.
