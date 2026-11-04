@@ -14,6 +14,11 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class LabAnswerRequestDto {
+    /** 화면 목록의 질문 아이디(be-1, fe-1)예요. 지난 기록을 질문마다 묶을 때 써요. */
+    @NotBlank
+    @Size(max = 50)
+    private String questionId;
+
     @NotBlank
     @Size(max = 300)
     private String question;

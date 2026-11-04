@@ -5,17 +5,20 @@ import dev.hidly.javadda.blog.service.BlogService;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.interview.data.dto.InterviewQuestionResponseDto;
 import dev.hidly.javadda.interview.data.dto.LabAnswerRequestDto;
+import dev.hidly.javadda.interview.data.dto.LabAnswerResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeAnswerRequestDto;
 import dev.hidly.javadda.interview.data.dto.PracticeAnswerResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeFeedbackResponseDto;
 import dev.hidly.javadda.interview.data.dto.QuestionSourceDto;
 import dev.hidly.javadda.interview.data.entity.InterviewQuestionSet;
+import dev.hidly.javadda.interview.data.entity.LabPracticeAnswer;
 import dev.hidly.javadda.interview.data.entity.PracticeAnswer;
 import dev.hidly.javadda.interview.data.enums.InterviewerPersona;
 import dev.hidly.javadda.interview.data.enums.QuestionCategory;
 import dev.hidly.javadda.interview.data.enums.QuestionSourceType;
 import dev.hidly.javadda.interview.data.exception.QuestionNotFoundException;
 import dev.hidly.javadda.interview.data.repository.InterviewQuestionSetRepository;
+import dev.hidly.javadda.interview.data.repository.LabPracticeAnswerRepository;
 import dev.hidly.javadda.interview.data.repository.PracticeAnswerRepository;
 import dev.hidly.javadda.progress.service.Progress;
 import dev.hidly.javadda.progress.service.ProgressService;
@@ -58,6 +61,7 @@ public class InterviewService {
     private final InterviewAiWriter interviewAiWriter;
     private final InterviewQuestionSetRepository questionSetRepository;
     private final PracticeAnswerRepository practiceAnswerRepository;
+    private final LabPracticeAnswerRepository labPracticeAnswerRepository;
     private final AiService aiService;
     private final ProgressService progressService;
     /** 같은 리포트의 질문을 동시에 두 번 만들지 않아요(미리 만들기와 사용자의 요청이 겹칠 때). */
@@ -234,7 +238,7 @@ public class InterviewService {
     }
 
     /**
-     * 잡아따 Labs의 기술 면접 답변을 채점해요. 리포트와 서류 없이 질문 글만으로 채점하고, 답은 저장하지 않아요.
+     * 잡아따 Labs의 기술 면접 답변을 채점해요. 리포트와 서류 없이 질문 글만으로 채점하고, 답과 피드백은 계정에 저장해요.
      * 질문 의도와 답변 포인트가 없어서 AI가 그 질문에 좋은 답의 요소를 스스로 떠올려 봐요. AI를 쓸 수 없으면 규칙으로 채점해요.
      */
     public GlobalResponse<PracticeFeedbackResponseDto> gradeLabAnswer(String email, LabAnswerRequestDto request, String aiModel, String progressId) {
@@ -242,7 +246,7 @@ public class InterviewService {
         Progress progress = progressService.forRequest(email, progressId);
         return tracked(progress, () -> {
             progress.stage("grading", 5, 97);
-            authService.getUserEntity(email);
+            User user = authService.getUserEntity(email);
             String topic = request.getTopic() == null ? "" : request.getTopic().strip();
             InterviewQuestionResponseDto question = InterviewQuestionResponseDto.builder()
                     .id("lab")
@@ -261,8 +265,28 @@ public class InterviewService {
             if (feedback.getFollowUp() == null || feedback.getFollowUp().isBlank()) {
                 feedback.setFollowUp("방금 설명한 내용을 실제 프로젝트에서 써 본 적이 있나요?");
             }
+            labPracticeAnswerRepository.save(LabPracticeAnswer.builder()
+                    .user(user)
+                    .questionId(request.getQuestionId().strip())
+                    .question(question.getQuestion())
+                    .topic(topic.isEmpty() ? null : topic)
+                    .interviewer(persona.getValue())
+                    .answer(answer)
+                    .feedback(feedback)
+                    .aiModel(graded.isPresent() ? model.map(AiService.AiModel::id).orElse(null) : null)
+                    .createdAt(LocalDateTime.now())
+                    .build());
             return GlobalResponse.ok(feedback);
         });
+    }
+
+    /** 잡아따 Labs 기술 면접에서 답한 기록이에요. 최근 것부터이고, 같은 질문에 여러 번 답했으면 모두 담아요. */
+    @Transactional(readOnly = true)
+    public GlobalResponse<List<LabAnswerResponseDto>> getLabAnswers(String email) {
+        User user = authService.getUserEntity(email);
+        return GlobalResponse.ok(labPracticeAnswerRepository.findAllByUserOrderByCreatedAtDescIdDesc(user).stream()
+                .map(LabAnswerResponseDto::from)
+                .toList());
     }
 
     private GlobalResponse<PracticeFeedbackResponseDto> grade(String email, Long reportId, String questionId,
