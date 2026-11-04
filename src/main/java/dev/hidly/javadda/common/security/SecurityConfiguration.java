@@ -84,7 +84,8 @@ public class SecurityConfiguration {
                                 "/api/v1/plans/**",
                                 "/api/v1/notes/**",
                                 "/api/v1/progress/**",
-                                "/api/v1/github/**"
+                                "/api/v1/github/**",
+                                "/api/v1/labs/**"
                         ).hasAnyRole("USER", "ADMIN")
                         .anyRequest().authenticated()
         );

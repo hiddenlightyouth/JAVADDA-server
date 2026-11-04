@@ -4,12 +4,16 @@ import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.blog.service.BlogService;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.interview.data.dto.InterviewQuestionResponseDto;
+import dev.hidly.javadda.interview.data.dto.LabAnswerRequestDto;
 import dev.hidly.javadda.interview.data.dto.PracticeAnswerRequestDto;
 import dev.hidly.javadda.interview.data.dto.PracticeAnswerResponseDto;
 import dev.hidly.javadda.interview.data.dto.PracticeFeedbackResponseDto;
+import dev.hidly.javadda.interview.data.dto.QuestionSourceDto;
 import dev.hidly.javadda.interview.data.entity.InterviewQuestionSet;
 import dev.hidly.javadda.interview.data.entity.PracticeAnswer;
 import dev.hidly.javadda.interview.data.enums.InterviewerPersona;
+import dev.hidly.javadda.interview.data.enums.QuestionCategory;
+import dev.hidly.javadda.interview.data.enums.QuestionSourceType;
 import dev.hidly.javadda.interview.data.exception.QuestionNotFoundException;
 import dev.hidly.javadda.interview.data.repository.InterviewQuestionSetRepository;
 import dev.hidly.javadda.interview.data.repository.PracticeAnswerRepository;
@@ -227,6 +231,38 @@ public class InterviewService {
         Optional<AiService.AiModel> model = aiService.resolve(aiModel);
         Progress progress = progressService.forRequest(email, progressId);
         return tracked(progress, () -> grade(email, reportId, questionId, practiceAnswerRequestDto, model, progress));
+    }
+
+    /**
+     * 잡아따 Labs의 기술 면접 답변을 채점해요. 리포트와 서류 없이 질문 글만으로 채점하고, 답은 저장하지 않아요.
+     * 질문 의도와 답변 포인트가 없어서 AI가 그 질문에 좋은 답의 요소를 스스로 떠올려 봐요. AI를 쓸 수 없으면 규칙으로 채점해요.
+     */
+    public GlobalResponse<PracticeFeedbackResponseDto> gradeLabAnswer(String email, LabAnswerRequestDto request, String aiModel, String progressId) {
+        Optional<AiService.AiModel> model = aiService.resolve(aiModel);
+        Progress progress = progressService.forRequest(email, progressId);
+        return tracked(progress, () -> {
+            progress.stage("grading", 5, 97);
+            authService.getUserEntity(email);
+            String topic = request.getTopic() == null ? "" : request.getTopic().strip();
+            InterviewQuestionResponseDto question = InterviewQuestionResponseDto.builder()
+                    .id("lab")
+                    .question(request.getQuestion().strip())
+                    .category(QuestionCategory.TECH)
+                    .probability(0)
+                    .source(QuestionSourceDto.builder().type(QuestionSourceType.CORPUS).label(topic).build())
+                    .intent(topic.isEmpty() ? "" : topic + " 분야의 기술 면접 질문이에요. 개념을 정확히 알고 자기 말로 설명할 수 있는지 봐요.")
+                    .answerPoints(List.of())
+                    .followUp("")
+                    .build();
+            String answer = request.getAnswer();
+            InterviewerPersona persona = InterviewerPersona.orDefault(request.getInterviewer());
+            Optional<PracticeFeedbackResponseDto> graded = interviewAiWriter.grade(question, answer, persona, model, progress);
+            PracticeFeedbackResponseDto feedback = graded.orElseGet(() -> answerGrader.grade(question, answer, persona));
+            if (feedback.getFollowUp() == null || feedback.getFollowUp().isBlank()) {
+                feedback.setFollowUp("방금 설명한 내용을 실제 프로젝트에서 써 본 적이 있나요?");
+            }
+            return GlobalResponse.ok(feedback);
+        });
     }
 
     private GlobalResponse<PracticeFeedbackResponseDto> grade(String email, Long reportId, String questionId,

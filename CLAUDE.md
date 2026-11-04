@@ -62,7 +62,7 @@ src/main/java/dev/hidly/javadda/
   github/          GitHub 계정 연결(GithubConnection, GithubService), 토큰 암호화(GithubTokenCipher), 연결한 토큰으로 부르기(GithubClient), 레포 하나의 재료 모으기(GithubRepoMaterials)
   report/          리포트(AnalysisReport), 진단 시작과 재진단(ReportService), 뒤에서 계산(ReportGenerator), 계산 규칙(ReportCalculator), AI로 글 쓰기(ReportAiWriter)
   review/          서류 검증. AI(ReviewAiWriter)가 쓴 것은 저장해 두고(DocumentReview), 못 쓰면 규칙(DocumentReviewer)
-  interview/       예상 질문과 연습 채점. AI(InterviewAiWriter), 규칙(QuestionGenerator, AnswerGrader), 리포트마다 저장한 질문(InterviewQuestionSet), 연습 답변(PracticeAnswer)
+  interview/       예상 질문과 연습 채점. AI(InterviewAiWriter), 규칙(QuestionGenerator, AnswerGrader), 리포트마다 저장한 질문(InterviewQuestionSet), 연습 답변(PracticeAnswer), 잡아따 Labs 기술 면접의 리포트 없는 채점(LabInterviewController)
   plan/            보완 계획에 넣은 스킬(SkillPlan)
   note/            스킬마다 적는 면접 노트(InterviewNote)
   blog/            기업 기술 블로그 요약(BlogDigest)과 글(BlogPost)
@@ -185,6 +185,7 @@ CREATE TABLE login_history (
 | `GET /reports/{id}/reviews/{docType}` | 서류 검증. docType은 coverLetter, resume, portfolio |
 | `GET /reports/{id}/questions?interviewer=` | 예상 질문(확률 순서). interviewer(friendly, strict)를 주면 그 면접관의 질문을 따로 만들어 돌려줘요. 비우면 실무 팀장(balanced)이고 예상 질문 탭이 이 질문을 봐요 |
 | `POST /reports/{id}/questions/{questionId}/answers` `{ answer, interviewer }` | 연습 답변 채점. 비어 있지 않으면 짧아도 채점해요. interviewer는 고른 가상 면접관(balanced, friendly, strict, 없으면 balanced)이에요 |
+| `POST /labs/interview/answers` `{ question, topic?, answer, interviewer? }` | 잡아따 Labs 기술 면접의 답변 채점. 리포트 없이 화면이 보낸 질문 글(300자까지)과 분야로 채점하고 저장하지 않아요. 의도와 답변 포인트가 없어서 AI가 좋은 답의 요소를 스스로 떠올려요. AI를 못 쓰면 규칙으로 채점해요 |
 | `GET /reports/{id}/questions/answers` | 이 리포트에서 연습한 답변(최근 것부터). 질문 글, 내 답, 피드백(모범 답변 포함)을 담아요 |
 | `GET /plans`, `PUT /plans/{skill}`, `DELETE /plans/{skill}` | 보완 계획. 넣고 뺀 뒤의 목록을 돌려줘요 |
 | `GET /notes`, `PUT /notes/{skill}` `{ text }` | 면접 노트. 스킬마다 하나예요 |
@@ -197,7 +198,7 @@ CREATE TABLE login_history (
 | `POST /admin/crawl?target=all` | 공고와 블로그, 공모전을 바로 모아요(202). target은 all, postings, blogs, contests. 이미 돌고 있으면 409(C4093) |
 | `GET /admin/crawl/sources` | 모으는 곳과 마지막 결과(때, 더한 수, 오류) |
 
-AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github`, `POST /resumes/{id}/projects`, `POST /resumes/{id}/projects/{project}/revise`, `POST .../portfolio`, `POST .../portfolio/{section}/revise`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
+AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github`, `POST /resumes/{id}/projects`, `POST /resumes/{id}/projects/{project}/revise`, `POST .../portfolio`, `POST .../portfolio/{section}/revise`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`, `POST /labs/interview/answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
 
 ## AI
 
