@@ -51,6 +51,8 @@ src/main/java/dev/hidly/javadda/
     text/          (위에 더해) 개인정보 가리기(PiiMasker)
     seed/          처음 띄울 때 resources/seed의 JSON으로 기업, 스킬, 강의, 공고, 블로그를 채워요(SeedDataLoader)
   progress/        진행률(Progress, ProgressService: Redis에 두기, GET /progress/{id})
+  apikey/          API 키(ApiKey, 권한 ApiScope, 요청과 승인 ApiKeyService, 호출량 ApiUsageService, 한도 ApiRateLimiter, 공개 API의 문지기 ApiKeyInterceptor와 @RequireScope, 호출 기록 ApiRequestLog)
+  openapi/         키로 부르는 공개 API(PublicApiController, PublicApiService, PublicDtos)
   ai/              AI 호출(AiService: 모델 고르기, 프롬프트와 스키마 붙이기, 답 읽기), 공급자(OpenAiClient, ClaudeClient), 설정(AiProperties), 호출 기록(AiCall, AiCallRecorder), 보낸 입력과 받은 답(AiCallContent, 보관 기간이 지나면 AiCallContentCleaner가 지워요), 비용 어림(AiPricing)
   crawl/           공고와 블로그 모으기(CrawlService), 회사별 채용 페이지 읽기(service/source의 GreenhouseSource, TossSource, KakaoSource, WoowaSource, NaverSource, LineSource, GreetingSource, 고용24 Open API의 Work24Source), 공고 정리(PostingExtractor), 피드 읽기(FeedParser), 모으는 곳(CrawlSource), 읽은 공고(CrawledItem)
   user/            회원가입, 로그인, 토큰 재발급, 로그아웃(AuthController), 내 정보(UserController)
@@ -399,6 +401,85 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - 커밋 메시지에 Co-Authored-By 같은 협업자 표기를 절대 넣지 않아요. `.claude/settings.json`에 `"includeCoAuthoredBy": false`가 설정되어 있어요.
 - 한 커밋에는 하나의 목적만 담고, 성격이 다른 작업은 커밋을 나눠요.
 
+## API 키와 공개 API
+
+외부 서비스가 우리 자료를 쓰도록 `/api/public/v1`을 열어요. 로그인 대신 요청 헤더 `X-API-Key`의 키로 막아요(`SecurityConfiguration`은 permitAll, 문지기는 `apikey/web/ApiKeyInterceptor`).
+
+- 키(`ApiKey`, `api_key`)는 사용자가 이름, 사유, 서비스 주소, 권한을 적어 요청하면(POST /api-keys) 심사 중(PENDING)으로 만들어지고, 관리자가 승인(APPROVED)해야 써요. 거절(REJECTED)한 키는 다시 승인할 수 있고, 해지(REVOKED)한 키는 바꿀 수 없어요(C4095). 사용자는 심사 중과 사용 중을 합쳐 다섯 개까지예요(C4094).
+- 키 원문은 `jvd_`와 32바이트 무작위 값(base64url)이고, 요청 응답에서 한 번만 줘요. DB에는 SHA-256 값(`key_hash`)과 앞부분(`key_prefix`, jvd_와 여덟 글자)만 남겨요(`ApiKeys`).
+- 권한(`ApiScope`)은 `postings:read`, `companies:read`, `skills:read`, `stats:read`, `blogs:read`, `contests:read`예요. 요청한 권한(`requestedScopes`)과 관리자가 준 권한(`scopes`)을 따로 둬서 일부만 줄 수 있어요. 공개 API 메서드마다 `@RequireScope`를 붙여요. 새 공개 API를 더하면 권한도 더하고 프론트의 문서(`ENDPOINTS`)도 고쳐요.
+- 한도는 키마다 1분(`perMinute`, 기본 60)과 하루(`perDay`, 한국 시각, 기본 1만)예요. Redis에 `api:rate:{키}:m:{분}`, `api:rate:{키}:d:{날짜}`로 세고(`ApiRateLimiter`), 넘으면 429(C429)와 `Retry-After`를 줘요. 응답에는 `X-RateLimit-Limit`, `X-RateLimit-Remaining`(오늘 남은 수)을 붙여요. Redis에 닿지 못하면 막지 않아요. 사용 기간(`expiresAt`)이 지나면 C4032예요.
+- 키를 알 수 있는 호출은 막힌 것까지 모두 `api_request_log`에 남겨요(키, 권한, 메서드, 주소 모양, 응답 코드, 걸린 시간, IP). 응답 내용은 남기지 않아요. 1년이 지나면 매일 새벽 3시 40분에 지워요(`ApiRequestLogCleaner`). 마지막으로 쓴 때(`lastUsedAt`)는 1분에 한 번만 고쳐요.
+- 오류: 키 없음 C4014(401), 없는 키 C4015(401), 승인 전이나 해지 C4031(403), 기간 끝남 C4032(403), 권한 없음 C4033(403), 한도 넘음 C429(429).
+
+| 메서드와 주소 | 기능 |
+| --- | --- |
+| `GET /api-keys/scopes` | 고를 수 있는 권한(value, label, description) |
+| `GET /api-keys` | 내 키 목록(오늘 호출 수 포함) |
+| `POST /api-keys` | `{name, purpose(10자 이상), site?, scopes}`. 응답 `{key, apiKey}`의 key는 이때 한 번만 줘요 |
+| `DELETE /api-keys/{id}` | 내 키 해지(심사 중이면 요청 거두기). 남의 키는 404 |
+| `GET /api-keys/{id}/usage?days=` | 내 키의 호출량(1에서 365일) |
+| `GET /admin/manage/api-keys` | `query`(키 이름, 요청자 이름과 이메일), `status`(all, pending, approved, rejected, revoked), 심사 중이 먼저 |
+| `GET /admin/manage/api-keys/{id}`, `/{id}/usage` | 키 하나(요청자 포함)와 호출량 |
+| `PUT /admin/manage/api-keys/{id}` | `{status?, scopes?, perMinute?, perDay?, expiresAt?, clearExpiry?, note?}`. 상태를 바꾸면 처리한 관리자와 때를 남겨요. 승인한 키는 권한이 하나 이상이어야 해요 |
+| `GET /admin/manage/api-usage?days=` | 심사 중과 사용 중인 키 수, 모든 키의 호출량(키별 포함) |
+
+호출량(`Usage`)은 합계(calls, errors는 4xx와 5xx, limited는 429, latencyMs 합), 날짜별(빈 날도 0), 권한별, 주소별, 키별(전체일 때만), 최근 30개예요.
+
+공개 API(`openapi/PublicApiController`, 응답은 화면용과 따로 둔 `PublicDtos`). 공고 목록과 통계는 닫지 않았고 마감이 지나지 않은 공고만 봐요.
+
+| 주소 | 권한 | 내용 |
+| --- | --- | --- |
+| `GET /api/public/v1/postings` | postings:read | `query`, `family`, `career`(고른 경력과 경력 무관), `company`, `sort`(recent, deadline), `page`, `size`(100까지). `{items, page, size, total, hasNext}` |
+| `GET /api/public/v1/postings/{id}` | postings:read | 공고 하나(마감된 공고는 closedAt) |
+| `GET /api/public/v1/companies`, `/{id}` | companies:read | `query`, `category`, 페이지. 로고는 사이트 주소(`public-api.site-url`, 기본 https://javadda.hidly.dev)를 붙인 전체 주소, 채용 중인 공고 수 |
+| `GET /api/public/v1/skills`, `/{name}` | skills:read | `axis`로 걸러요. 별칭, 공고 비중(share), 6개월 변화(change), 하나면 추천 강의 |
+| `GET /api/public/v1/stats/postings` | stats:read | 열린 공고 수, 이번 주 올라온 수와 마감 수, 상시 채용 수, 직군, 경력, 분류별 수, 공고 많은 기업 20곳, 많이 찾는 필수와 우대 역량 30개(비율) |
+| `GET /api/public/v1/blogs`, `/blogs/outlook` | blogs:read | 화면의 /blogs와 같아요 |
+| `GET /api/public/v1/contests` | contests:read | 화면의 /contests와 같아요 |
+
+운영 DB는 `ddl-auto: validate`라 배포 전에 아래를 먼저 실행해요.
+
+```sql
+CREATE TABLE api_key (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  purpose VARCHAR(2000) NOT NULL,
+  site VARCHAR(500) NULL,
+  key_hash VARCHAR(64) NOT NULL,
+  key_prefix VARCHAR(20) NOT NULL,
+  requested_scopes VARCHAR(1000) NOT NULL,
+  scopes VARCHAR(1000) NOT NULL,
+  status ENUM('APPROVED','PENDING','REJECTED','REVOKED') NOT NULL,
+  per_minute INT NOT NULL,
+  per_day INT NOT NULL,
+  expires_at DATETIME(6) NULL,
+  note VARCHAR(1000) NULL,
+  reviewed_by VARCHAR(255) NULL,
+  reviewed_at DATETIME(6) NULL,
+  created_at DATETIME(6) NOT NULL,
+  last_used_at DATETIME(6) NULL,
+  UNIQUE KEY uk_api_key_hash (key_hash),
+  INDEX idx_api_key_status (status),
+  CONSTRAINT fk_api_key_user FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE
+) DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE api_request_log (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  api_key_id BIGINT NOT NULL,
+  scope VARCHAR(40) NULL,
+  method VARCHAR(10) NOT NULL,
+  path VARCHAR(200) NOT NULL,
+  status INT NOT NULL,
+  latency_ms BIGINT NOT NULL,
+  ip_address VARCHAR(64) NULL,
+  created_at DATETIME(6) NOT NULL,
+  INDEX idx_api_request_log_key_created (api_key_id, created_at),
+  INDEX idx_api_request_log_created (created_at)
+) DEFAULT CHARSET=utf8mb4;
+```
+
 ## 현재까지 구현된 기능
 
 - 회원가입, 로그인, 토큰 재발급, 로그아웃, 내 정보
@@ -411,6 +492,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - 서류 검증(자기소개서, 이력서, 포트폴리오), 예상 면접 질문, 연습 답변 채점
 - 보완 계획, 면접 노트, 역량 이름 추천, 기술 블로그 요약과 모든 블로그를 묶은 총정리
 - 처음 띄울 때 시드 자료 넣기
+- API 키 요청과 관리자 승인, 권한과 한도, 호출 기록, 공개 API(공고, 기업, 스킬, 통계, 기술 블로그, 공모전)
 - AI(OpenAI, Claude)로 이력서 읽기, 리포트 글, 서류 검증, 예상 질문, 연습 채점. 요청마다 모델 고르기, AI를 못 쓰면 규칙 계산, 호출 기록
 - AI 작업 진행률(단계와 퍼센트, 스트림으로 받은 글자 수 기준)
 - 고용24 Open API(공채속보, 기업회원 키면 일반 채용정보)와 공공기관 채용정보 API로 공고 모으기
@@ -480,6 +562,6 @@ CREATE TABLE ai_call_content (
 ) DEFAULT CHARSET=utf8mb4;
 ```
 
-관리자 도메인의 AdminRepository는 운영 화면용으로 여러 도메인을 조회하는 전용 저장소예요. 목록은 DB에서 페이징하고, 수정은 짧은 트랜잭션에서 수행해요. 새 테이블은 위의 `ai_call_content` 하나예요. 최초 관리자 지정은 운영자가 기존 user 테이블의 role을 ADMIN으로 설정한 계정으로 로그인해요. 관리자 계정을 자동 생성하지 않아요.
+관리자 도메인의 AdminRepository는 운영 화면용으로 여러 도메인을 조회하는 전용 저장소예요. 목록은 DB에서 페이징하고, 수정은 짧은 트랜잭션에서 수행해요. 새 테이블은 위의 `ai_call_content`와 API 키 절의 `api_key`, `api_request_log`예요. 최초 관리자 지정은 운영자가 기존 user 테이블의 role을 ADMIN으로 설정한 계정으로 로그인해요. 관리자 계정을 자동 생성하지 않아요.
 
 수집 실행 요청은 접수할 때 실행 자리를 예약해 중복 요청에 409를 반환해요. 수집 결과 저장은 결과 필드만 갱신하므로 실행 중 변경한 enabled 값을 덮어쓰지 않아요. 공모전과 공공 채용 API의 전체 설정은 기존 서버 환경 변수로 관리해요.

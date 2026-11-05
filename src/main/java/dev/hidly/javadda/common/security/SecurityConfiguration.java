@@ -63,7 +63,9 @@ public class SecurityConfiguration {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
                                 "/swagger-resources/**",
-                                "/webjars/**"
+                                "/webjars/**",
+                                // 공개 API는 로그인 대신 API 키로 막아요(ApiKeyInterceptor).
+                                "/api/public/**"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/config",
@@ -85,7 +87,9 @@ public class SecurityConfiguration {
                                 "/api/v1/notes/**",
                                 "/api/v1/progress/**",
                                 "/api/v1/github/**",
-                                "/api/v1/labs/**"
+                                "/api/v1/labs/**",
+                                "/api/v1/api-keys/**",
+                                "/api/v1/api-keys"
                         ).hasAnyRole("USER", "ADMIN")
                         .anyRequest().authenticated()
         );
