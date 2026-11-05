@@ -29,11 +29,6 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class ContestService {
-    /** 마감이 지나고 이만큼 지나면 지워요. */
-    private static final int KEEP_CLOSED_DAYS = 7;
-    /** 마감을 모르는 공모전은 이만큼 어디에도 보이지 않으면 지워요. */
-    private static final int KEEP_UNSEEN_DAYS = 30;
-
     private final ContestRepository contestRepository;
 
     /** 마감하지 않은 공모전을 마감이 가까운 순서로(마감을 모르면 뒤에) 돌려줘요. 분야로 거르는 것은 화면이 해요. */
@@ -90,11 +85,6 @@ public class ContestService {
         }
         contestRepository.saveAll(changed);
         return added;
-    }
-
-    @Transactional
-    public int removeStale() {
-        return contestRepository.deleteStale(LocalDate.now().minusDays(KEEP_CLOSED_DAYS), LocalDateTime.now().minusDays(KEEP_UNSEEN_DAYS));
     }
 
     private static void merge(Contest contest, RawContest raw) {

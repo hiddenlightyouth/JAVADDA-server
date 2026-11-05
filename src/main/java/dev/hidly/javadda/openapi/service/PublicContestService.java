@@ -86,7 +86,7 @@ public class PublicContestService {
 
     /**
      * 그날(또는 from부터 to까지) 처음 모은 공모전이에요. 날짜를 주지 않으면 오늘이에요.
-     * 마감한 공모전도 서버가 지우기 전(마감 뒤 7일)까지는 나오고, status가 closed예요. 최근에 모은 순서예요.
+     * 마감한 공모전도 나오고, status가 closed예요. 최근에 모은 순서예요.
      */
     public Page<Contest> added(LocalDate date, LocalDate from, LocalDate to, String category, int page, int size) {
         checkPage(page, size);

@@ -35,8 +35,7 @@ public class ContestCrawler {
             }
         }
         int added = contestService.saveAll(raws);
-        int removed = contestService.removeStale();
-        log.info("[crawl] 공모전 더함 {}개, 지움 {}개", added, removed);
+        log.info("[crawl] 공모전 더함 {}개", added);
         return added;
     }
 

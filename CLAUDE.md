@@ -264,7 +264,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
   - 씽굿: 목록 JSON(`thinkcontest.com/thinkgood/user/contest/subList.do`, searchProcess ING)을 한 쪽 10개씩 60쪽까지. 상금은 씽굿만 줘요. 포스터는 목록의 poster_path와 poster_name을 씽굿 그림 주소(`/thinkgood/common/display.do`)로 이어요.
   - 같은 공모전: 제목을 소문자로 바꾸고 "(~11/10)" 같은 꼬리와 글자, 숫자가 아닌 것을 지운 값의 해시(`c-...`)가 아이디예요. 사이트가 달라도 이 값이 같으면 한 줄로 합치고, links에 사이트마다 주소를 더하고 주최, 그림, 상금, 시작일은 빈 칸만 채워요.
   - 분야(`ContestCategory`): it, idea, marketing, video, design, naming, writing, science, startup, thesis, arts, etc예요. 사이트의 분야 이름을 / 와 쉼표로 나눈 낱말마다 맞추고, 제목에 해커톤, 코딩, 소프트웨어, 앱 개발 같은 말이 있으면 it을 더해요. 모을 때마다 그날 읽은 사이트들로 다시 정해요.
-  - 마감이 지나고 7일이 지났거나, 마감을 모르는데 30일 동안 어느 사이트에도 없으면 지워요.
+  - 공모전은 지우지 않고 DB에 쌓아요(공고도 지우지 않고 `closedAt`으로 닫아요). 열린 목록(`findOpen`)은 마감이 지나지 않은 것과, 마감을 모르는데 30일(`ContestRepository.KEEP_UNSEEN_DAYS`) 안에 어느 사이트에 보인 것이에요.
   - 사이트 화면이 바뀌면 그 사이트의 `contest/service/source/*Source`만 고쳐요.
 - 운영 DB는 `ddl-auto: validate`라서 배포 전에 공모전 테이블을 만들어야 해요.
 
@@ -470,7 +470,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 | `GET /api/public/v1/contests` | contests:read | 마감하지 않은 공모전 전체(`PublicContestService`). `query`(제목과 주최), `category`(공모전 분야), `status`(all 기본, open 접수 중, upcoming 접수 예정), `sort`(deadline 기본, recent), 페이지. 항목은 `PublicDtos.Contest`로 화면용 칸에 `daysLeft`(오늘 마감이면 0, 모르면 null)와 `status`(open, upcoming, closed)를 더해요 |
 | `GET /api/public/v1/contests/open`, `/upcoming` | contests:read | 지금 접수할 수 있는 것(시작일이 지났거나 모름), 접수 예정(시작이 가까운 순서) |
 | `GET /api/public/v1/contests/closing?days=7` | contests:read | 오늘부터 days일 안에 마감(0은 오늘 마감, 90까지), 마감이 가까운 순서 |
-| `GET /api/public/v1/contests/new?date=` | contests:read | 그날 처음 모은 공모전. `date`나 `from`과 `to`(31일까지, from만 주면 오늘까지), 없으면 오늘. 마감한 것도 지우기 전까지 나와요 |
+| `GET /api/public/v1/contests/new?date=` | contests:read | 그날 처음 모은 공모전. `date`나 `from`과 `to`(31일까지, from만 주면 오늘까지), 없으면 오늘. 마감한 것도 나와요 |
 | `GET /api/public/v1/contests/categories`, `/{id}` | contests:read | 분야 열두 가지마다 마감하지 않은 수(count)와 접수 중인 수(open), 공모전 하나 |
 
 운영 DB는 `ddl-auto: validate`라 배포 전에 아래를 먼저 실행해요.
