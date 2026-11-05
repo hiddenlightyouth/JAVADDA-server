@@ -60,9 +60,12 @@ class PublicContestApiTest {
                         .content("{\"name\":\"공모전 봇\",\"purpose\":\"마감이 가까운 공모전을 알려 주는 봇을 만들어요\",\"scopes\":[\"contests:read\"]}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         JsonNode data = json.readTree(body).path("data");
-        key = data.path("key").asString();
-        mvc.perform(put("/api/v1/admin/manage/api-keys/" + data.path("apiKey").path("id").asLong()).with(user("operator").roles("ADMIN"))
+        long id = data.path("id").asLong();
+        mvc.perform(put("/api/v1/admin/manage/api-keys/" + id).with(user("operator").roles("ADMIN"))
                 .contentType("application/json").content("{\"status\":\"approved\"}")).andExpect(status().isOk());
+        String issued = mvc.perform(post("/api/v1/api-keys/" + id + "/issue").with(user(member.getEmail()).roles("USER")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        key = json.readTree(issued).path("data").path("key").asString();
     }
 
     @AfterEach void clean() {
