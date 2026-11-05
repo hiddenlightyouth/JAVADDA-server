@@ -9,6 +9,8 @@ import dev.hidly.javadda.user.data.dto.request.AppTokenRequestDto;
 import dev.hidly.javadda.user.data.dto.request.ReissueRequestDto;
 import dev.hidly.javadda.user.data.dto.request.SignInRequestDto;
 import dev.hidly.javadda.user.data.dto.request.SignUpRequestDto;
+import dev.hidly.javadda.user.data.dto.request.SocialSignInRequestDto;
+import dev.hidly.javadda.user.service.SocialLoginService;
 import dev.hidly.javadda.user.data.dto.response.AppCodeResponseDto;
 import dev.hidly.javadda.user.data.dto.response.SessionResponseDto;
 import dev.hidly.javadda.user.data.dto.response.TokenResponseDto;
@@ -33,6 +35,25 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AuthController {
     private final AuthService authService;
+    private final SocialLoginService socialLoginService;
+
+    @PostMapping("/social/{provider}")
+    @Operation(summary = "소셜 계정(GitHub)으로 로그인. 처음이면 가입까지 돼요")
+    public GlobalResponse<TokenResponseDto> socialSignIn(@PathVariable String provider, @Valid @RequestBody SocialSignInRequestDto body, HttpServletRequest request) {
+        return socialLoginService.signIn(provider, body, ClientInfo.from(request));
+    }
+
+    @PostMapping("/social/{provider}/link")
+    @Operation(summary = "로그인한 내 계정에 소셜 계정 연결")
+    public GlobalResponse<Void> linkSocial(@PathVariable String provider, @Valid @RequestBody SocialSignInRequestDto body) {
+        return socialLoginService.link(SecurityUtil.getUsername(), provider, body);
+    }
+
+    @DeleteMapping("/social/{provider}/link")
+    @Operation(summary = "내 계정의 소셜 계정 연결 해제")
+    public GlobalResponse<Void> unlinkSocial(@PathVariable String provider) {
+        return socialLoginService.unlink(SecurityUtil.getUsername(), provider);
+    }
 
     @PostMapping("/signup")
     @Operation(summary = "사용자 회원가입")

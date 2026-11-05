@@ -31,7 +31,10 @@ public class UserService {
                         .name(user.getName())
                         .role(user.getRole().name())
                         .registeredAt(user.getRegisteredAt())
-                        .passwordSet(true)
+                        .passwordSet(!user.isSocialOnly())
+                        .github(user.getGithubId() != null)
+                        .githubLogin(user.getGithubLogin())
+                        .kakao(false)
                         .build()
         );
     }

@@ -143,7 +143,7 @@ CREATE TABLE login_history (
 | `POST /auth/signin` | 로그인 |
 | `POST /auth/reissue` | Refresh Token으로 재발급 |
 | `POST /auth/app/token` `{ code, verifier, deviceName? }` | macOS 앱 로그인. 브라우저가 넘겨준 일회용 코드와 앱의 verifier로 새 세션 토큰을 받아요. 코드는 한 번만 쓰고, verifier의 SHA-256(base64url)이 코드의 challenge와 다르거나 코드가 없으면 401(C4011) |
-| `GET /config` | 서버가 지원하는 기능. 관리자는 true이고 피드백, 소셜 로그인, 탈퇴, 사용량은 아직 false예요 |
+| `GET /config` | 서버가 지원하는 기능. 관리자는 true, GitHub 로그인은 OAuth App이 있으면 `githubClientId`와 `socialUnlink: true`예요. 카카오 로그인, 피드백, 탈퇴, 사용량은 아직 꺼져 있어요 |
 | `GET /companies` | 기업 목록(버튼 줄 순서) |
 | `GET /postings?query=&family=&career=&sort=` | 공고 목록. sort는 recent(기본), deadline, fit. 로그인했고 대표 이력서가 있으면 `fitScore`가 채워져요 |
 | `GET /postings/{id}` | 공고 하나 |
@@ -291,6 +291,30 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
   `ALTER TABLE job_posting MODIFY source ENUM('COMPANY','PUBLIC','WORKNET') NOT NULL;`
 - 채용 페이지의 모양이 바뀌면 그 회사의 `source/*Source`만 고쳐요. 새 회사는 구현을 더하거나(같은 Greenhouse, 그리팅이면 시드에 한 줄) `crawl_source`에 줄을 더해요.
 
+## GitHub로 로그인
+
+이메일과 비밀번호 말고 GitHub 계정으로도 로그인해요(`SocialLoginService`, `GithubLoginClient`). 카카오는 아직 없어요.
+
+- 화면이 GitHub 권한 화면(`scope=read:user user:email`)으로 보내고, 돌아온 코드와 돌아올 주소(`redirectUri`, 화면의 `/auth/github/callback`)를 서버에 보내요. 서버는 코드를 토큰으로 바꿔 `/user`와 `/user/emails`를 읽고(인증된 대표 이메일), 토큰은 저장하지 않아요.
+- 처음 오는 GitHub 계정은 그 이메일로 가입시켜요(이름은 GitHub 이름, 없으면 아이디). 비밀번호는 무작위 값이고 `social_only`가 true라 비밀번호로는 로그인할 수 없어요. 다음부터는 `github_id`로 찾아요.
+- 그 이메일로 이미 이메일 가입한 계정이 있으면 합치지 않고 C4096이에요. 이메일 가입은 이메일을 인증하지 않아서, 남이 먼저 가입해 둔 계정에 GitHub 주인이 들어가는 일을 막으려는 거예요. 그 사람은 이메일로 로그인한 뒤 내 정보에서 GitHub를 연결해요.
+- 연결(`POST /auth/social/github/link`)은 로그인한 계정에 GitHub를 붙여요. 다른 계정에 붙은 GitHub면 C4097이에요. 해제(`DELETE`)는 GitHub로만 가입한 계정이면 C4098이에요.
+- OAuth App은 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`(`github.login.*`)이고, 비어 있으면 이력서 만들기의 GitHub 연결 App(`GITHUB_CONNECT_*`)을 같이 써요. 같이 쓰려면 그 App의 Authorization callback URL이 사이트 주소(https://javadda.hidly.dev)여야 `/auth/github/callback`도 받아요(GitHub는 콜백 주소 아래의 경로를 받아요). 둘 다 없으면 로그인 버튼이 나오지 않아요.
+- 내 정보(`GET /users/me`)에 `github`, `githubLogin`, `passwordSet`(GitHub로만 가입했으면 false), `kakao`(늘 false)가 있어요.
+- 오류: 꺼져 있거나 모르는 서비스 C4006(400), GitHub 계정 확인 실패 C4018(401), 인증된 대표 이메일 없음 C4016(400), 이미 이메일로 가입함 C4096, 다른 계정에 연결됨 C4097, 마지막 로그인 방법 C4098(409).
+
+| 메서드와 주소 | 기능 |
+| --- | --- |
+| `POST /auth/social/github` | `{code, redirectUri, deviceName?}`. 로그인(처음이면 가입)하고 토큰을 줘요. 로그인 없이 불러요 |
+| `POST /auth/social/github/link` | `{code, redirectUri}`. 내 계정에 GitHub 연결 |
+| `DELETE /auth/social/github/link` | 내 계정의 GitHub 연결 해제 |
+
+운영 DB는 `ddl-auto: validate`라 배포 전에 아래를 먼저 실행해요.
+
+```sql
+ALTER TABLE `user` ADD COLUMN github_id BIGINT NULL, ADD COLUMN github_login VARCHAR(100) NULL, ADD COLUMN social_only BIT(1) NOT NULL DEFAULT 0, ADD UNIQUE KEY uk_user_github_id (github_id);
+```
+
 ## GitHub 연결
 
 - 연결: 화면이 GitHub 권한 화면(`scope=repo read:user`)으로 보내고, 돌아온 인가 코드를 `POST /github/connection`으로 보내요. 서버가 Client Secret으로 토큰을 바꾸고 `/user`를 읽어 `github_connection`에 계정마다 하나 저장해요. 토큰은 AES-GCM으로 암호화하고 응답에 내보내지 않아요(`GithubTokenCipher`).
@@ -359,6 +383,7 @@ ALTER TABLE resume ADD COLUMN projects LONGTEXT NULL;
 | `CORS_ALLOWED_ORIGINS` | 프론트엔드 주소(쉼표로 여러 개) |
 | `SEED_ENABLED` (선택) | 시드 자료 넣기. 기본 true |
 | `GITHUB_TOKEN` (선택) | GitHub API 토큰. 읽기 권한만 있으면 돼요. 링크로 올린 공개 레포를 읽을 때만 써요 |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` (선택) | GitHub로 로그인에 쓰는 OAuth App. 비우면 아래 GitHub 연결 App을 같이 써요. 따로 만들면 Authorization callback URL을 `https://javadda.hidly.dev/auth/github/callback`(로컬은 `http://localhost:5173/auth/github/callback`)으로 둬요 |
 | `GITHUB_CONNECT_CLIENT_ID`, `GITHUB_CONNECT_CLIENT_SECRET` (선택) | GitHub 계정 연결에 쓰는 OAuth App. 둘 다 있어야 `/config`의 `githubConnectClientId`가 채워지고 연결이 켜져요. 로그인용 OAuth App과 따로 만들고, Authorization callback URL은 사이트 주소(https://javadda.hidly.dev, 로컬은 http://localhost:5173)로 둬요. 화면은 그 아래 주소(`/app/resume/new`, macOS 앱은 `/resume/new`)로 돌아와요 |
 | `GITHUB_TOKEN_SECRET` (선택) | 연결한 GitHub 토큰을 DB에 암호화해 두는 키(Base64, 32바이트). 비우면 JWT 서명 키에서 만들어요. 바꾸면 이미 연결한 계정은 다시 연결해야 해요 |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` (선택) | AI 공급자 키. 하나도 없으면 규칙으로만 계산해요 |
@@ -504,7 +529,7 @@ CREATE TABLE api_request_log (
 - 로그인하지 않은 진단: 이력서와 리포트 API는 로그인이 필요해서, 프론트엔드는 로그인하지 않았으면 서류를 올리거나 진단할 때 로그인 화면으로 보내요. 손님도 진단하게 하려면 브라우저 소유자 키(`X-Owner-Key`)로 손님 자료를 두고 로그인할 때 계정으로 옮기는 흐름이 필요해요.
 - 공고의 직군에 개발이 아닌 직무(`other`)가 생겼어요. 프론트엔드 `gap.ts`의 JobFamily와 FAMILY_NAMES에 other를 더해야 직군 이름이 보여요. 예상 질문은 other면 직군 공통 기출을 붙이지 않아요.
 - 프론트엔드는 이 서버의 API로 바뀌었어요(JAVADDA-frontend의 `src/lib/gap.ts`, `blogs.ts`). 사이드바는 공고 목록에 없는(닫힌) 공고의 리포트 제목을 못 그려서, `GET /reports`의 postingTitle과 companyName을 쓰게 바꿔야 해요.
-- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 예전 채팅 관리자 API와 `/ai-usage/*`, 예전 채팅 옮기기(`/users/me/chats/claim`)
+- 프론트엔드가 부르는데 이 서버에 없는 API: 카카오 로그인, 앱에서 시작하는 소셜 계정 연결(`/auth/social/*/link/ticket`), 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 예전 채팅 관리자 API와 `/ai-usage/*`, 예전 채팅 옮기기(`/users/me/chats/claim`)
 - 실제 키로 AI 호출 확인: 개발할 때는 키가 없어서 OpenAI와 Claude 응답 모양을 흉내 낸 시험 서버로만 확인했어요. 운영 키로 한 번씩 불러 보고, 프롬프트의 결과 품질(숙련도 기준, 공고 걸러내기)을 표본으로 점검해요.
 - 두나무, 원티드랩, 오늘의집 공고 모으기. 오늘의집 블로그는 피드가 없어 HTML 목록을 읽어야 해요.
 - AI가 사전에 없는 스킬을 찾으면 레이더 축이 CS 기초로 잡혀요. 새 스킬을 `skill` 테이블에 축과 함께 더하는 흐름이 필요해요.

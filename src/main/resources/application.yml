@@ -21,6 +21,10 @@ seed:
 
 github:
   token: ${GITHUB_TOKEN:}
+  # GitHub로 로그인. 비우면 아래 connect의 OAuth App을 같이 써요(그 App의 콜백 주소가 사이트 주소여야 해요).
+  login:
+    client-id: ${GITHUB_CLIENT_ID:}
+    client-secret: ${GITHUB_CLIENT_SECRET:}
   connect:
     client-id: ${GITHUB_CONNECT_CLIENT_ID:}
     client-secret: ${GITHUB_CONNECT_CLIENT_SECRET:}

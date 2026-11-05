@@ -42,6 +42,19 @@ public class User implements UserDetails {
     @Builder.Default
     private UserRole role = UserRole.USER;
 
+    /** 연결한 GitHub 계정의 아이디(숫자). GitHub로 로그인할 때 이 값으로 찾아요. */
+    @Column(unique = true)
+    private Long githubId;
+
+    /** 연결한 GitHub 아이디(로그인 이름). 화면에 보여줘요. */
+    @Column(length = 100)
+    private String githubLogin;
+
+    /** GitHub로만 가입해서 비밀번호로 로그인할 수 없는 계정이에요. 이 계정은 GitHub 연결을 끊을 수 없어요. */
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean socialOnly = false;
+
     @CreatedDate
     @Column(updatable = false)
     private LocalDateTime registeredAt;

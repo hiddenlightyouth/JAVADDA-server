@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-/** 프론트엔드 `auth.ts`의 Me 중 이 서버가 아는 값이에요. 소셜 계정 연결 값은 아직 없어요. */
+/** 프론트엔드 `auth.ts`의 Me예요. 카카오 로그인은 아직 없어서 kakao는 늘 false예요. */
 @Data
 @Builder
 @NoArgsConstructor
@@ -19,5 +19,10 @@ public class UserResponseDto {
     /** USER, ADMIN */
     private String role;
     private LocalDateTime registeredAt;
+    /** 이메일과 비밀번호로 로그인할 수 있는지. GitHub로만 가입했으면 false예요. */
     private boolean passwordSet;
+    private boolean github;
+    /** 연결한 GitHub 아이디. 연결하지 않았으면 null이에요. */
+    private String githubLogin;
+    private boolean kakao;
 }

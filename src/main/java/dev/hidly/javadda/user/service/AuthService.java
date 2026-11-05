@@ -124,6 +124,11 @@ public class AuthService {
         return tokens;
     }
 
+    /** 확인을 마친 사용자로 새 세션을 열어요. 소셜 로그인이 써요. */
+    public GlobalResponse<TokenResponseDto> login(User user, String deviceName, ClientInfo client) {
+        return GlobalResponse.ok(createTokenResponse(user, startSession(user, deviceName, client)));
+    }
+
     @Transactional
     public GlobalResponse<TokenResponseDto> signUp(SignUpRequestDto signUpRequestDto, ClientInfo client) {
         User user = User.builder()

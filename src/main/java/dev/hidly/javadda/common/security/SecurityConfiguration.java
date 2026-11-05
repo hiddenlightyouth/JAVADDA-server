@@ -67,6 +67,8 @@ public class SecurityConfiguration {
                                 // 공개 API는 로그인 대신 API 키로 막아요(ApiKeyInterceptor).
                                 "/api/public/**"
                         ).permitAll()
+                        // 소셜 로그인(/social/github)만 열고, 연결과 해제(/social/github/link)는 로그인해야 해요.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/social/*").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/config",
                                 "/api/v1/companies",
