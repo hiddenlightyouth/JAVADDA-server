@@ -157,7 +157,7 @@ public class PublicApiService {
     private static Skill skill(SkillDictionary dictionary, String name, boolean withCourses) {
         return new Skill(name, dictionary.axisOf(name),
                 dictionary.termsOf(name).stream().filter(t -> !t.equalsIgnoreCase(name)).sorted().toList(),
-                dictionary.shareOf(name), dictionary.changeOf(name), withCourses ? dictionary.coursesFor(name) : null);
+                dictionary.knownShareOf(name), dictionary.knownChangeOf(name), withCourses ? dictionary.coursesFor(name) : null);
     }
 
     private static Posting posting(JobPosting p) {

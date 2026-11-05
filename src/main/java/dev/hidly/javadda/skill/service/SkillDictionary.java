@@ -106,6 +106,18 @@ public class SkillDictionary {
         return found == null || found.getMarketShare() == null ? DEFAULT_SHARE : found.getMarketShare();
     }
 
+    /** 모은 공고 비중이에요. 모르면 null이에요(계산에 쓰는 shareOf는 0.1로 어림해요). */
+    public Double knownShareOf(String skill) {
+        Skill found = skills.get(skill);
+        return found == null ? null : found.getMarketShare();
+    }
+
+    /** 모은 6개월 변화예요. 모르면 null이에요. */
+    public Integer knownChangeOf(String skill) {
+        Skill found = skills.get(skill);
+        return found == null ? null : found.getMarketChange();
+    }
+
     public int changeOf(String skill) {
         Skill found = skills.get(skill);
         return found == null || found.getMarketChange() == null ? 0 : found.getMarketChange();

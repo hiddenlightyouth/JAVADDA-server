@@ -109,6 +109,7 @@ class ApiKeyFlowTest {
         mvc.perform(get("/api/v1/api-keys").with(user(u.getEmail()).roles("USER"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(5)).andExpect(jsonPath("$.data[0].owner").doesNotExist());
         mvc.perform(get("/api/v1/api-keys")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/api-keys/scopes")).andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(6));
         mvc.perform(get("/api/v1/admin/manage/api-keys").with(user(u.getEmail()).roles("USER"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/manage/api-keys").param("status", "pending").with(user("operator").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].owner.email").exists());

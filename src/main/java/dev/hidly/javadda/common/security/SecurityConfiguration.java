@@ -75,7 +75,9 @@ public class SecurityConfiguration {
                                 "/api/v1/skills",
                                 "/api/v1/blogs",
                                 "/api/v1/blogs/outlook",
-                                "/api/v1/contests"
+                                "/api/v1/contests",
+                                // API 문서는 로그인하지 않아도 봐서 권한 이름을 열어 둬요.
+                                "/api/v1/api-keys/scopes"
                         ).permitAll()
                         .requestMatchers("/api/v1/product/**").hasRole("USER")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

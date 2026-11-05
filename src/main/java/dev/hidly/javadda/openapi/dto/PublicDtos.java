@@ -30,8 +30,11 @@ public final class PublicDtos {
     public record Company(String id, String name, String logo, String industry, CompanyCategory category, String site,
                           String techBlog, int openPostings) {}
 
-    /** share는 같은 직군 공고 중 이 스킬을 적은 비율(0에서 1), change는 최근 6개월 비율 변화(%p)예요. */
-    public record Skill(String name, String axis, List<String> aliases, double share, int change, List<CourseResponseDto> courses) {}
+    /**
+     * share는 같은 직군 공고 중 이 스킬을 적은 비율(0에서 1), change는 최근 6개월 비율 변화(%p)예요. 모르면 null이에요.
+     * courses는 스킬 하나를 부를 때만 있고 목록에서는 null이에요.
+     */
+    public record Skill(String name, String axis, List<String> aliases, Double share, Integer change, List<CourseResponseDto> courses) {}
 
     public record Count(String key, long count) {}
 
