@@ -17,9 +17,11 @@ import dev.hidly.javadda.user.data.entity.User;
 import dev.hidly.javadda.user.data.repository.LoginHistoryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.net.URI;
+import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -43,6 +45,10 @@ public class AdminService {
     private final AiPricing pricing;
     private final AiService ai;
     private final AiProperties aiProperties;
+    private final PasswordEncoder passwordEncoder;
+    private static final SecureRandom RANDOM = new SecureRandom();
+    /** 헷갈리는 글자(0, O, 1, l, I)를 뺀 임시 비밀번호 글자예요. */
+    private static final String TEMP_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
     public GlobalResponse<Overview> overview() {
         return GlobalResponse.ok(new Overview(count("User"), repository.count("select count(u) from User u where u.role = dev.hidly.javadda.user.data.enums.UserRole.ADMIN"),
@@ -78,6 +84,18 @@ public class AdminService {
             log.info("[role] 관리자 회원 권한 변경: actor={}, user={}, role={}", actor, id, update.role());
         }
         return GlobalResponse.ok();
+    }
+    @Transactional
+    public GlobalResponse<PasswordReset> resetPassword(String actor, Long id) {
+        User user = require(User.class, id);
+        if (user.getEmail().equals(actor)) throw denied();
+        if (user.isSocialOnly()) throw new GlobalException(ErrorCode.PASSWORD_RESET_SOCIAL_ONLY) {};
+        StringBuilder temp = new StringBuilder(12);
+        for (int i = 0; i < 12; i++) temp.append(TEMP_CHARS.charAt(RANDOM.nextInt(TEMP_CHARS.length())));
+        user.setPassword(passwordEncoder.encode(temp));
+        revoke(user);
+        log.info("[resetPassword] 관리자 비밀번호 초기화: actor={}, user={}", actor, id);
+        return GlobalResponse.ok(new PasswordReset(temp.toString()));
     }
     public GlobalResponse<Void> revokeSessions(String actor, Long id, String sid) {
         User user = require(User.class, id);

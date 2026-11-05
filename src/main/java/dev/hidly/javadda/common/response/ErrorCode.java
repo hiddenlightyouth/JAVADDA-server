@@ -9,6 +9,7 @@ public enum ErrorCode {
     RESUME_FILE_INVALID("C4001", "PDF 파일만 올릴 수 있습니다.", 400),
     RESUME_LINK_INVALID("C4002", "GitHub나 노션 링크만 올릴 수 있습니다.", 400),
     RESUME_SKILLS_EMPTY("C4003", "이력서에서 읽은 역량이 없습니다.", 400),
+    PASSWORD_RESET_SOCIAL_ONLY("C4007", "GitHub로만 가입한 계정은 비밀번호를 초기화할 수 없습니다.", 400),
     SOCIAL_LOGIN_DISABLED("C4006", "지금은 이 방법으로 로그인할 수 없습니다.", 400),
     SOCIAL_EMAIL_MISSING("C4016", "GitHub 계정에 인증된 대표 이메일이 없습니다.", 400),
     AI_MODEL_INVALID("C4004", "지원하지 않는 AI 모델입니다.", 400),

@@ -556,7 +556,7 @@ CREATE TABLE api_request_log (
 
 프론트엔드는 관리자 계정의 계정 메뉴에서 관리자 페이지(`/admin`)를 열어요. 운영 현황, 회원, 채용공고, 기업, 데이터 수집, AI 호출 탭을 제공해요. 기존 Lofy 채팅 관리자 화면 대신 잡아따 데이터에 맞춘 API를 사용해요. `/config`의 `admin`은 true예요.
 
-모든 운영 API는 Spring Security에서 ADMIN 권한을 검사해요. 요청마다 현재 DB의 권한을 사용하므로 강등 전 토큰의 관리자 클레임으로 접근할 수 없어요. 회원 상세는 전용 DTO로 반환하고 비밀번호와 Refresh Token은 반환하지 않아요. 권한 변경과 로그인 해제, 공고와 기업 수정, 수집처 변경은 실행한 계정과 대상 ID를 서버 로그에 남겨요.
+모든 운영 API는 Spring Security에서 ADMIN 권한을 검사해요. 요청마다 현재 DB의 권한을 사용하므로 강등 전 토큰의 관리자 클레임으로 접근할 수 없어요. 회원 상세는 전용 DTO로 반환하고 비밀번호와 Refresh Token은 반환하지 않아요. 회원 줄에는 GitHub로만 가입했는지(`socialOnly`)를 붙여요. 권한 변경과 로그인 해제, 비밀번호 초기화, 공고와 기업 수정, 수집처 변경은 실행한 계정과 대상 ID를 서버 로그에 남겨요.
 
 | 메서드와 주소 | 기능 |
 | --- | --- |
@@ -564,6 +564,7 @@ CREATE TABLE api_request_log (
 | `GET /admin/manage/users` | 이름과 이메일 검색(`query`), 권한(`role=ALL/USER/ADMIN`), 페이지 조회 |
 | `GET /admin/manage/users/{id}` | 회원 정보, 현재 기기 목록, 최근 로그인 20건 |
 | `PATCH /admin/manage/users/{id}/role` | `{role: "USER" 또는 "ADMIN"}`. 내 계정 변경은 403. 변경 시 모든 세션과 예전 Refresh Token을 삭제해요 |
+| `POST /admin/manage/users/{id}/password` | 비밀번호 초기화. 헷갈리는 글자(0, O, 1, l, I)를 뺀 12자 임시 비밀번호를 만들어 `{password}`로 이 응답에서 한 번만 돌려주고, 모든 세션과 예전 Refresh Token을 삭제해요. 내 계정은 403, GitHub로만 가입한 계정은 400(C4007) |
 | `DELETE /admin/manage/users/{id}/sessions` | 해당 회원의 모든 기기 로그인 해제. 내 계정에는 할 수 없어요 |
 | `DELETE /admin/manage/users/{id}/sessions/{sid}` | 해당 회원 소유의 기기 하나만 해제. 다른 회원 소유의 세션이면 404 |
 | `GET /admin/manage/postings` | 제목과 기업 검색(`query`), 상태(`status=ALL/OPEN/CLOSED`), 페이지 조회. OPEN은 closedAt이 없는 공고예요 |

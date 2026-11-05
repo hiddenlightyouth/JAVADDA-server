@@ -32,6 +32,7 @@ class AdminIntegrationTest {
     @Autowired dev.hidly.javadda.company.data.repository.CompanyRepository companies;
     @Autowired dev.hidly.javadda.crawl.data.repository.CrawlSourceRepository sources;
     @Autowired jakarta.persistence.EntityManager em;
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     @MockitoBean SessionStore sessions;
     @MockitoBean JwtTokenProvider tokens;
 
@@ -45,6 +46,28 @@ class AdminIntegrationTest {
         mvc.perform(get("/api/v1/admin/manage/users").with(user("member").roles("USER"))).andExpect(status().isForbidden());
         mvc.perform(put("/api/v1/admin/manage/postings/test").with(user("member").roles("USER"))
                 .contentType("application/json").content("{}")) .andExpect(status().isForbidden());
+    }
+
+    @Test void adminResetsPasswordOnceAndLogsOut() throws Exception {
+        User member = member(UserRole.USER);
+        String body = mvc.perform(post("/api/v1/admin/manage/users/" + member.getId() + "/password").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.password").isString())
+                .andReturn().getResponse().getContentAsString();
+        String temp = com.jayway.jsonpath.JsonPath.read(body, "$.data.password");
+        assertEquals(12, temp.length());
+        em.flush();
+        em.clear();
+        assertTrue(passwordEncoder.matches(temp, users.findById(member.getId()).orElseThrow().getPassword()));
+        verify(sessions).list(member.getEmail());
+
+        User social = users.saveAndFlush(User.builder().email("admin-social-" + UUID.randomUUID() + "@example.com")
+                .name("소셜").password("unused").socialOnly(true).build());
+        mvc.perform(post("/api/v1/admin/manage/users/" + social.getId() + "/password").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("C4007"));
+        mvc.perform(post("/api/v1/admin/manage/users/" + member.getId() + "/password").with(user(member.getEmail()).roles("ADMIN")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/admin/manage/users/" + member.getId() + "/password").with(user("member").roles("USER")))
+                .andExpect(status().isForbidden());
     }
 
     @Test void overviewAndPagedQueriesRunAgainstDatabase() throws Exception {

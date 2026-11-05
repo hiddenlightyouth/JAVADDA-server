@@ -24,6 +24,8 @@ public class AdminController {
     public GlobalResponse<MemberDetail> user(@PathVariable Long id) { return service.user(id); }
     @PatchMapping("/users/{id}/role")
     public GlobalResponse<Void> role(@PathVariable Long id, @Valid @RequestBody RoleUpdate body) { return service.role(SecurityUtil.getUsername(), id, body); }
+    @PostMapping("/users/{id}/password")
+    public GlobalResponse<PasswordReset> resetPassword(@PathVariable Long id) { return service.resetPassword(SecurityUtil.getUsername(), id); }
     @DeleteMapping("/users/{id}/sessions")
     public GlobalResponse<Void> sessions(@PathVariable Long id) { return service.revokeSessions(SecurityUtil.getUsername(), id, null); }
     @DeleteMapping("/users/{id}/sessions/{sid}")
