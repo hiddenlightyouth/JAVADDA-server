@@ -141,7 +141,7 @@ CREATE TABLE login_history (
 | `POST /auth/signin` | 로그인 |
 | `POST /auth/reissue` | Refresh Token으로 재발급 |
 | `POST /auth/app/token` `{ code, verifier, deviceName? }` | macOS 앱 로그인. 브라우저가 넘겨준 일회용 코드와 앱의 verifier로 새 세션 토큰을 받아요. 코드는 한 번만 쓰고, verifier의 SHA-256(base64url)이 코드의 challenge와 다르거나 코드가 없으면 401(C4011) |
-| `GET /config` | 서버가 지원하는 기능. 관리자, 피드백, 소셜 로그인, 탈퇴, 사용량은 아직 없어서 모두 false예요 |
+| `GET /config` | 서버가 지원하는 기능. 관리자는 true이고 피드백, 소셜 로그인, 탈퇴, 사용량은 아직 false예요 |
 | `GET /companies` | 기업 목록(버튼 줄 순서) |
 | `GET /postings?query=&family=&career=&sort=` | 공고 목록. sort는 recent(기본), deadline, fit. 로그인했고 대표 이력서가 있으면 `fitScore`가 채워져요 |
 | `GET /postings/{id}` | 공고 하나 |
@@ -422,17 +422,48 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 - 로그인하지 않은 진단: 이력서와 리포트 API는 로그인이 필요해서, 프론트엔드는 로그인하지 않았으면 서류를 올리거나 진단할 때 로그인 화면으로 보내요. 손님도 진단하게 하려면 브라우저 소유자 키(`X-Owner-Key`)로 손님 자료를 두고 로그인할 때 계정으로 옮기는 흐름이 필요해요.
 - 공고의 직군에 개발이 아닌 직무(`other`)가 생겼어요. 프론트엔드 `gap.ts`의 JobFamily와 FAMILY_NAMES에 other를 더해야 직군 이름이 보여요. 예상 질문은 other면 직군 공통 기출을 붙이지 않아요.
 - 프론트엔드는 이 서버의 API로 바뀌었어요(JAVADDA-frontend의 `src/lib/gap.ts`, `blogs.ts`). 사이드바는 공고 목록에 없는(닫힌) 공고의 리포트 제목을 못 그려서, `GET /reports`의 postingTitle과 companyName을 쓰게 바꿔야 해요.
-- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 관리자(`/admin/*`, `/ai-usage/*`), 예전 채팅 옮기기(`/users/me/chats/claim`)
+- 프론트엔드가 부르는데 이 서버에 없는 API: 소셜 로그인(GitHub, 카카오)과 계정 연결, 회원 탈퇴(`DELETE /users/me`), 사용량과 요금제(`/usage`), 평가와 버그 신고(`/feedback`), 예전 채팅 관리자 API와 `/ai-usage/*`, 예전 채팅 옮기기(`/users/me/chats/claim`)
 - 실제 키로 AI 호출 확인: 개발할 때는 키가 없어서 OpenAI와 Claude 응답 모양을 흉내 낸 시험 서버로만 확인했어요. 운영 키로 한 번씩 불러 보고, 프롬프트의 결과 품질(숙련도 기준, 공고 걸러내기)을 표본으로 점검해요.
 - 두나무, 원티드랩, 오늘의집 공고 모으기. 오늘의집 블로그는 피드가 없어 HTML 목록을 읽어야 해요.
 - AI가 사전에 없는 스킬을 찾으면 레이더 축이 CS 기초로 잡혀요. 새 스킬을 `skill` 테이블에 축과 함께 더하는 흐름이 필요해요.
 - 노션은 화면을 스크립트로 그리는 페이지가 많아 글자를 못 읽을 수 있어서 노션 API가 필요해요.
 - 시장 비율과 12주 추세를 모은 공고의 주간 집계(`skill_trend_weekly`)로 바꾸기. 이제 공고가 쌓이기 시작해요.
 - 기업별 면접 기출 코퍼스
-- AI 사용량을 계정별로 묶고 요금제(`/usage`)와 잇기. 관리자 화면의 AI 사용량 탭(`/ai-usage/*`)에 `ai_call`을 보여주기
+- AI 사용량을 계정별로 묶고 요금제(`/usage`)와 잇기. 전체 호출 기록은 관리자 `/admin/manage/ai-calls`에서 조회해요
 - 모으기 실패 알림(lastError가 이어지면)
 - DB 마이그레이션(Flyway 같은 것). 운영 프로필은 `ddl-auto: validate`라 테이블을 따로 만들어야 해요
 - 리포트 계산이 실패하거나 서버가 내려가 pending으로 남은 리포트를 다시 계산하기
 - GitHub 연결은 실제 OAuth App으로 아직 확인하지 않았어요. 운영과 로컬의 OAuth App을 만들고 키를 넣은 뒤 연결, 레포 목록, 이력서 만들기를 한 번씩 확인해요.
 - GitHub에서 재료를 모으는 부분(`GithubRepoMaterials.collect`)은 실제 OAuth 토큰으로 아직 확인하지 않았어요. 경험 고치기와 포트폴리오는 Redis에 넣은 재료로 실제 AI를 불러 확인했어요.
 - 테스트 코드
+
+
+## 관리자 페이지와 운영 API
+
+프론트엔드는 관리자 계정의 계정 메뉴에서 관리자 페이지(`/admin`)를 열어요. 운영 현황, 회원, 채용공고, 기업, 데이터 수집, AI 호출 탭을 제공해요. 기존 Lofy 채팅 관리자 화면 대신 잡아따 데이터에 맞춘 API를 사용해요. `/config`의 `admin`은 true예요.
+
+모든 운영 API는 Spring Security에서 ADMIN 권한을 검사해요. 요청마다 현재 DB의 권한을 사용하므로 강등 전 토큰의 관리자 클레임으로 접근할 수 없어요. 회원 상세는 전용 DTO로 반환하고 비밀번호와 Refresh Token은 반환하지 않아요. 권한 변경과 로그인 해제, 공고와 기업 수정, 수집처 변경은 실행한 계정과 대상 ID를 서버 로그에 남겨요.
+
+| 메서드와 주소 | 기능 |
+| --- | --- |
+| `GET /admin/manage/overview` | 회원, 관리자, 공고, 기업, 이력서, 리포트, 공모전, 블로그 글, AI 호출과 실패 누적 수 |
+| `GET /admin/manage/users` | 이름과 이메일 검색(`query`), 권한(`role=ALL/USER/ADMIN`), 페이지 조회 |
+| `GET /admin/manage/users/{id}` | 회원 정보, 현재 기기 목록, 최근 로그인 20건 |
+| `PATCH /admin/manage/users/{id}/role` | `{role: "USER" 또는 "ADMIN"}`. 내 계정 변경은 403. 변경 시 모든 세션과 예전 Refresh Token을 삭제해요 |
+| `DELETE /admin/manage/users/{id}/sessions` | 해당 회원의 모든 기기 로그인 해제. 내 계정에는 할 수 없어요 |
+| `DELETE /admin/manage/users/{id}/sessions/{sid}` | 해당 회원 소유의 기기 하나만 해제. 다른 회원 소유의 세션이면 404 |
+| `GET /admin/manage/postings` | 제목과 기업 검색(`query`), 상태(`status=ALL/OPEN/CLOSED`), 페이지 조회. OPEN은 closedAt이 없는 공고예요 |
+| `PUT /admin/manage/postings/{id}` | 제목, 직군, 경력, 지역, 마감일, 필수 및 우대 역량, 요약, 원문 주소, 내림 상태(`closed`) 수정 |
+| `GET /admin/manage/companies` | 기업명 검색(`query`), 노출 순서대로 페이지 조회 |
+| `PUT /admin/manage/companies/{id}` | 이름, 대체 글자, 산업, 홈페이지, 기술 블로그, 분류, 노출 순서 수정 |
+| `GET /admin/manage/ai-calls` | 최신 AI 호출부터 페이지 조회. `failed=true`면 실패만 조회 |
+| `PATCH /admin/manage/sources/{id}` | `{enabled: true 또는 false}`로 수집처 활성화 변경. 다음 수집부터 적용 |
+| `GET /admin/crawl/status` | `{running: boolean}` 수집 실행 여부 |
+
+목록 응답은 `{items, page, size, hasNext}`예요. page는 0부터 100000까지, size는 1부터 100까지이고 기본은 20이에요. 검색어는 최대 200자이고 SQL 와일드카드를 일반 글자로 검색해요. 주소는 HTTP와 HTTPS만 허용해요. 입력값 길이와 enum을 검증해 잘못된 값은 400으로 반환해요.
+
+공고를 내리면 closedAt만 설정하므로 기존 리포트를 삭제하지 않아요. 내린 공고를 다시 공개할 수도 있어요. 수집 공고의 편집 내용은 다음 수집에서 원문으로 갱신될 수 있어요. 기업 노출 순서는 0부터 999까지면 추천 기업, 1000 이상이면 추천 기업에서 숨김이에요. 일반 기업 데이터는 유지해요.
+
+관리자 도메인의 AdminRepository는 운영 화면용으로 여러 도메인을 조회하는 전용 저장소예요. 목록은 DB에서 페이징하고, 수정은 짧은 트랜잭션에서 수행해요. 새 DB 컬럼이나 마이그레이션은 필요하지 않아요. 최초 관리자 지정은 운영자가 기존 user 테이블의 role을 ADMIN으로 설정한 계정으로 로그인해요. 관리자 계정을 자동 생성하지 않아요.
+
+수집 실행 요청은 접수할 때 실행 자리를 예약해 중복 요청에 409를 반환해요. 수집 결과 저장은 결과 필드만 갱신하므로 실행 중 변경한 enabled 값을 덮어쓰지 않아요. 공모전과 공공 채용 API의 전체 설정은 기존 서버 환경 변수로 관리해요.

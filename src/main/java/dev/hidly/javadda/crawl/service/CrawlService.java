@@ -55,23 +55,30 @@ public class CrawlService {
 
     /** 관리자가 바로 돌려요. 이미 돌고 있으면 409예요. 돌기 시작하면 바로 돌아가요. */
     public GlobalResponse<Void> start(Target target) {
-        if (running.get()) {
-            throw new CrawlRunningException();
-        }
-        runAsync(target);
+        if (!running.compareAndSet(false, true)) throw new CrawlRunningException();
+        enqueue(target);
         return GlobalResponse.ok();
     }
 
     /** 요청 스레드를 붙잡지 않게 뒤에서 돌려요. */
     public void runAsync(Target target) {
-        taskExecutor.execute(() -> runIfIdle(target));
+        if (running.compareAndSet(false, true)) enqueue(target);
+    }
+
+    private void enqueue(Target target) {
+        try {
+            taskExecutor.execute(() -> runClaimed(target));
+        } catch (RuntimeException e) {
+            running.set(false);
+            throw e;
+        }
     }
 
     public void runIfIdle(Target target) {
-        if (!running.compareAndSet(false, true)) {
-            log.info("[run] 이미 모으는 중이라 건너뛰어요");
-            return;
-        }
+        if (running.compareAndSet(false, true)) runClaimed(target);
+    }
+
+    private void runClaimed(Target target) {
         try {
             Optional<AiService.AiModel> model = aiService.resolve(null);
             log.info("[run] 모으기 시작: {} ({})", target, model.map(AiService.AiModel::id).orElse("rules"));
@@ -147,7 +154,7 @@ public class CrawlService {
         source.setLastRunAt(LocalDateTime.now());
         source.setLastAdded(added);
         source.setLastError(error == null ? null : error.substring(0, Math.min(500, error.length())));
-        crawlSourceRepository.save(source);
+        crawlSourceRepository.updateResult(source.getId(), source.getLastRunAt(), source.getLastAdded(), source.getLastError());
         return error == null;
     }
 

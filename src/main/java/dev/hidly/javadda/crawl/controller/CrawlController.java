@@ -36,6 +36,11 @@ public class CrawlController {
         return crawlService.start(value);
     }
 
+    @GetMapping("/status")
+    public GlobalResponse<java.util.Map<String, Boolean>> status() {
+        return GlobalResponse.ok(java.util.Map.of("running", crawlService.isRunning()));
+    }
+
     @GetMapping("/sources")
     @Operation(summary = "모으는 곳과 마지막 결과 조회 (관리자)")
     public GlobalResponse<List<CrawlSourceResponseDto>> getSources() {

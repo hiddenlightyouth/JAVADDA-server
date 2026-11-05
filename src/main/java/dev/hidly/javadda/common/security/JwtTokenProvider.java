@@ -10,7 +10,6 @@ import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
 import dev.hidly.javadda.common.redis.RedisService;
-import dev.hidly.javadda.user.data.enums.UserRole;
 import dev.hidly.javadda.user.data.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,7 +22,6 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -175,20 +173,11 @@ public class JwtTokenProvider {
 
     public Authentication getAuthentication(String accessToken) {
         Claims claims = parseClaims(accessToken);
-        Object authClaim = claims.get("authorities");
-
-        Collection<? extends GrantedAuthority> authorities;
-
-        if (authClaim == null || authClaim.toString().isEmpty()) {
-            String role = userRepository.findByEmail(claims.getSubject())
-                    .map(user -> user.getRole().getValue())
-                    .orElse(UserRole.USER.getValue());
-            authorities = List.of(new SimpleGrantedAuthority(role));
-        } else {
-            authorities = Arrays.stream(authClaim.toString().split(","))
-                    .map(SimpleGrantedAuthority::new)
-                    .collect(Collectors.toList());
-        }
+        // 권한은 현재 DB 값으로 판단해요. 강등 전 발급한 토큰의 ADMIN 클레임을 신뢰하지 않아요.
+        var user = userRepository.findByEmail(claims.getSubject());
+        if (user.isEmpty()) return null;
+        String role = user.get().getRole().getValue();
+        Collection<? extends GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority(role));
 
         UserDetails principal = new org.springframework.security.core.userdetails.User(claims.getSubject(),
                 "", authorities);
