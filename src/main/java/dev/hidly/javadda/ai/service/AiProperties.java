@@ -11,9 +11,14 @@ import java.util.List;
  * @param effort   모델이 얼마나 오래 생각할지(low, medium, high). 낮을수록 빨라요. 비우면 모델의 기본값이에요.
  * @param prefetch 리포트를 다 만들면 서류 검증 세 가지와 예상 질문을 뒤에서 미리 만들어 둘지
  * @param krwPerUsd 관리자 화면에서 AI 비용을 원으로 어림할 때 쓰는 환율
+ * @param logRetentionDays 관리자 화면에서 보려고 남기는 AI 입력과 답의 보관 일수. 0이면 남기지 않아요.
  */
 @ConfigurationProperties(prefix = "ai")
-public record AiProperties(String defaultModel, int timeoutSeconds, String effort, boolean prefetch, Double krwPerUsd, Provider openai, Provider claude) {
+public record AiProperties(String defaultModel, int timeoutSeconds, String effort, boolean prefetch, Double krwPerUsd, Integer logRetentionDays, Provider openai, Provider claude) {
+
+    public int logRetentionDaysOrDefault() {
+        return logRetentionDays == null ? 30 : logRetentionDays;
+    }
 
     public record Provider(String apiKey, String baseUrl, List<Model> models) {
         public boolean enabled() {

@@ -40,6 +40,8 @@ public class AdminController {
     public GlobalResponse<Void> company(@PathVariable String id, @Valid @RequestBody CompanyUpdate body) { return service.updateCompany(SecurityUtil.getUsername(), id, body); }
     @GetMapping("/ai-calls")
     public GlobalResponse<SliceResponseDto<AiCallRow>> calls(@RequestParam(defaultValue="false") boolean failed, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) { return service.aiCalls(failed, page, size); }
+    @GetMapping("/ai-calls/{id}")
+    public GlobalResponse<AiCallDetail> call(@PathVariable Long id) { return service.aiCall(id); }
     @GetMapping("/ai-usage")
     public GlobalResponse<AiUsage> aiUsage(@RequestParam(defaultValue="30") int days) { return service.aiUsage(days); }
     @PatchMapping("/sources/{id}")

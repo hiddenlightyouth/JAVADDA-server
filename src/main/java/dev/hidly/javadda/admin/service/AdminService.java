@@ -3,7 +3,10 @@ package dev.hidly.javadda.admin.service;
 import dev.hidly.javadda.admin.data.dto.AdminDtos.*;
 import dev.hidly.javadda.admin.data.repository.AdminRepository;
 import dev.hidly.javadda.ai.data.entity.AiCall;
+import dev.hidly.javadda.ai.data.entity.AiCallContent;
 import dev.hidly.javadda.ai.service.AiPricing;
+import dev.hidly.javadda.ai.service.AiProperties;
+import dev.hidly.javadda.ai.service.AiService;
 import dev.hidly.javadda.common.response.*;
 import dev.hidly.javadda.common.security.JwtTokenProvider;
 import dev.hidly.javadda.common.security.SessionStore;
@@ -38,6 +41,8 @@ public class AdminService {
     private final LoginHistoryRepository logins;
     private final CrawlSourceRepository sources;
     private final AiPricing pricing;
+    private final AiService ai;
+    private final AiProperties aiProperties;
 
     public GlobalResponse<Overview> overview() {
         return GlobalResponse.ok(new Overview(count("User"), repository.count("select count(u) from User u where u.role = dev.hidly.javadda.user.data.enums.UserRole.ADMIN"),
@@ -119,9 +124,18 @@ public class AdminService {
         return GlobalResponse.ok();
     }
     public GlobalResponse<SliceResponseDto<AiCallRow>> aiCalls(boolean failed, int page, int size) {
-        return GlobalResponse.ok(repository.page("select a from AiCall a" + (failed ? " where a.success = false" : "") + " order by a.createdAt desc, a.id desc", AiCall.class, Map.of(), page, size,
-                a -> new AiCallRow(a.getId(), a.getProvider().name(), a.getModel(), a.getPurpose(), a.getInputTokens(), a.getOutputTokens(),
-                        a.getLatencyMs(), a.isSuccess(), a.getError(), a.getCreatedAt(), pricing.cost(a.getModel(), a.getInputTokens(), a.getOutputTokens()))));
+        return GlobalResponse.ok(repository.page("select a from AiCall a" + (failed ? " where a.success = false" : "") + " order by a.createdAt desc, a.id desc", AiCall.class, Map.of(), page, size, this::row));
+    }
+    private AiCallRow row(AiCall a) {
+        return new AiCallRow(a.getId(), a.getProvider().name(), a.getModel(), a.getPurpose(), a.getInputTokens(), a.getOutputTokens(),
+                a.getLatencyMs(), a.isSuccess(), a.getError(), a.getCreatedAt(), pricing.cost(a.getModel(), a.getInputTokens(), a.getOutputTokens()));
+    }
+    /** 호출 하나와 그때 보낸 입력, 받은 답, 지금의 시스템 프롬프트예요. */
+    public GlobalResponse<AiCallDetail> aiCall(Long id) {
+        AiCall call = require(AiCall.class, id);
+        AiCallContent content = repository.find(AiCallContent.class, id);
+        return GlobalResponse.ok(new AiCallDetail(row(call), ai.systemPrompt(call.getPurpose()).orElse(null),
+                content == null ? null : content.getInput(), content == null ? null : content.getOutput(), aiProperties.logRetentionDaysOrDefault()));
     }
 
     /** 기간 안의 AI 호출을 날짜, 모델, 용도로 묶어요. 비용은 설정한 단가로 어림한 달러예요. days는 1부터 365까지, 0이면 전체예요. */

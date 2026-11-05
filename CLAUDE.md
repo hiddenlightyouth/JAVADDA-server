@@ -51,7 +51,7 @@ src/main/java/dev/hidly/javadda/
     text/          (위에 더해) 개인정보 가리기(PiiMasker)
     seed/          처음 띄울 때 resources/seed의 JSON으로 기업, 스킬, 강의, 공고, 블로그를 채워요(SeedDataLoader)
   progress/        진행률(Progress, ProgressService: Redis에 두기, GET /progress/{id})
-  ai/              AI 호출(AiService: 모델 고르기, 프롬프트와 스키마 붙이기, 답 읽기), 공급자(OpenAiClient, ClaudeClient), 설정(AiProperties), 호출 기록(AiCall, AiCallRecorder)
+  ai/              AI 호출(AiService: 모델 고르기, 프롬프트와 스키마 붙이기, 답 읽기), 공급자(OpenAiClient, ClaudeClient), 설정(AiProperties), 호출 기록(AiCall, AiCallRecorder), 보낸 입력과 받은 답(AiCallContent, 보관 기간이 지나면 AiCallContentCleaner가 지워요), 비용 어림(AiPricing)
   crawl/           공고와 블로그 모으기(CrawlService), 회사별 채용 페이지 읽기(service/source의 GreenhouseSource, TossSource, KakaoSource, WoowaSource, NaverSource, LineSource, GreetingSource, 고용24 Open API의 Work24Source), 공고 정리(PostingExtractor), 피드 읽기(FeedParser), 모으는 곳(CrawlSource), 읽은 공고(CrawledItem)
   user/            회원가입, 로그인, 토큰 재발급, 로그아웃(AuthController), 내 정보(UserController)
   config/          서버가 지원하는 기능(/config). 프론트엔드가 버튼을 숨길지 정해요
@@ -457,6 +457,7 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 | `GET /admin/manage/companies` | 기업명 검색(`query`), 노출 순서대로 페이지 조회 |
 | `PUT /admin/manage/companies/{id}` | 이름, 대체 글자, 산업, 홈페이지, 기술 블로그, 분류, 노출 순서 수정 |
 | `GET /admin/manage/ai-calls` | 최신 AI 호출부터 페이지 조회. `failed=true`면 실패만 조회. 줄마다 provider와 어림 비용(`cost`, 달러, 단가를 모르면 null) |
+| `GET /admin/manage/ai-calls/{id}` | 호출 하나(`call`), 그때 보낸 입력(`input`)과 받은 답(`output`), 지금의 시스템 프롬프트 파일(`system`), 보관 일수(`retentionDays`). 입력과 답은 보관 기간이 지났거나 남기기 전 호출이면 null |
 | `GET /admin/manage/ai-usage` | `days`(1에서 365, 0이면 전체, 기본 30) 동안의 AI 사용량. 합계(`total`: calls, failures, inputTokens, outputTokens, cost, unpricedCalls, latencyMs 합), 직전 같은 길이 기간(`previous`, 전체면 null), 날짜별(`daily`, 빈 날도 0으로), 모델별과 용도별(`models`, `purposes`, 비용 큰 순서, 모델은 label, provider, 100만 토큰당 단가), 원 환율(`krwPerUsd`) |
 | `PATCH /admin/manage/sources/{id}` | `{enabled: true 또는 false}`로 수집처 활성화 변경. 다음 수집부터 적용 |
 | `GET /admin/crawl/status` | `{running: boolean}` 수집 실행 여부 |
@@ -467,6 +468,18 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 
 AI 비용은 `AiPricing`이 `application.yml`의 모델 단가(`ai.openai.models[]`와 `ai.claude.models[]`의 `input-price`, `output-price`, 토큰 100만 개당 달러)로 어림해요. 키가 없는 공급자의 모델도 지난 기록을 계산하려고 찾아요. 원 환율은 `ai.krw-per-usd`(`AI_KRW_PER_USD`, 기본 1400)예요. 단가가 바뀌면 이 설정을 고쳐요. 지금 값은 OpenAI GPT-6.1 Sol $2와 $10, GPT-6 Luna $0.10과 $0.50, GPT-6 Astra $10과 $50, Claude Sonnet 5.5 $2와 $10, Haiku 5.5 $0.10과 $0.50, Opus 5.5 $4와 $20(입력, 출력)이에요.
 
-관리자 도메인의 AdminRepository는 운영 화면용으로 여러 도메인을 조회하는 전용 저장소예요. 목록은 DB에서 페이징하고, 수정은 짧은 트랜잭션에서 수행해요. 새 DB 컬럼이나 마이그레이션은 필요하지 않아요. 최초 관리자 지정은 운영자가 기존 user 테이블의 role을 ADMIN으로 설정한 계정으로 로그인해요. 관리자 계정을 자동 생성하지 않아요.
+AI에 보낸 입력(사용자 메시지 JSON, 서류 원문 포함)과 받은 답(읽지 못한 답도)은 `ai_call_content`에 호출 아이디로 따로 남겨요(글자마다 20만 자까지). 시스템 프롬프트는 파일이라 남기지 않고 관리자 화면에는 지금 파일을 보여줘요. 보관 일수는 `ai.log-retention-days`(`AI_LOG_RETENTION_DAYS`, 기본 30)이고, 매일 새벽 3시 30분에 지난 것을 지워요. 0이면 남기지 않아요. 호출 기록(`ai_call`)은 지우지 않아요. 운영 DB는 `ddl-auto: validate`라 배포 전에 아래를 먼저 실행해요.
+
+```sql
+CREATE TABLE ai_call_content (
+  call_id BIGINT NOT NULL PRIMARY KEY,
+  input LONGTEXT NULL,
+  output LONGTEXT NULL,
+  created_at DATETIME(6) NOT NULL,
+  INDEX idx_ai_call_content_created_at (created_at)
+) DEFAULT CHARSET=utf8mb4;
+```
+
+관리자 도메인의 AdminRepository는 운영 화면용으로 여러 도메인을 조회하는 전용 저장소예요. 목록은 DB에서 페이징하고, 수정은 짧은 트랜잭션에서 수행해요. 새 테이블은 위의 `ai_call_content` 하나예요. 최초 관리자 지정은 운영자가 기존 user 테이블의 role을 ADMIN으로 설정한 계정으로 로그인해요. 관리자 계정을 자동 생성하지 않아요.
 
 수집 실행 요청은 접수할 때 실행 자리를 예약해 중복 요청에 409를 반환해요. 수집 결과 저장은 결과 필드만 갱신하므로 실행 중 변경한 enabled 값을 덮어쓰지 않아요. 공모전과 공공 채용 API의 전체 설정은 기존 서버 환경 변수로 관리해요.

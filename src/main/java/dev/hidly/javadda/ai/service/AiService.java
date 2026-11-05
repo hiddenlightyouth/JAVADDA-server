@@ -139,23 +139,37 @@ public class AiService {
                 progress.fraction(THINKING_SHARE * (1 - Math.exp(-elapsed / THINKING_MS)));
             }
         }, TICK_MS, TICK_MS, TimeUnit.MILLISECONDS);
+        String user = null;
+        AiReply reply = null;
         try {
-            AiPrompt prompt = new AiPrompt(name, promptOf(name), objectMapper.writeValueAsString(input), name.replace('-', '_'),
-                    schemaOf(name), maxTokens);
-            AiReply reply = client.send(target.id(), prompt, received -> {
+            user = objectMapper.writeValueAsString(input);
+            AiPrompt prompt = new AiPrompt(name, promptOf(name), user, name.replace('-', '_'), schemaOf(name), maxTokens);
+            reply = client.send(target.id(), prompt, received -> {
                 chars.set(received);
                 progress.fraction(THINKING_SHARE + (1 - THINKING_SHARE) * Math.min(0.97, (double) received / expected));
             });
             T result = objectMapper.readValue(reply.json(), type);
-            recorder.record(target, name, reply.inputTokens(), reply.outputTokens(), System.currentTimeMillis() - started, null);
+            recorder.record(target, name, reply.inputTokens(), reply.outputTokens(), System.currentTimeMillis() - started, null, user, reply.json());
             return Optional.ofNullable(result);
         } catch (RuntimeException e) {
             log.warn("[generate] AI 호출 실패, 규칙으로 계산: {} {} {}", target.id(), name, e.getMessage());
-            recorder.record(target, name, 0, 0, System.currentTimeMillis() - started, e.getMessage());
+            // 답은 왔는데 읽지 못했으면 토큰과 받은 답을 그대로 남겨요.
+            recorder.record(target, name, reply == null ? 0 : reply.inputTokens(), reply == null ? 0 : reply.outputTokens(),
+                    System.currentTimeMillis() - started, e.getMessage(), user, reply == null ? null : reply.json());
             return Optional.empty();
         } finally {
             ticker.cancel(false);
             progress.fraction(1);
+        }
+    }
+
+    /** 관리자 화면에 보여줄 지금의 시스템 프롬프트예요. 파일이 없으면 빈 값이에요. */
+    public Optional<String> systemPrompt(String name) {
+        if (name == null || !name.matches("[a-z][a-z-]{0,49}")) return Optional.empty();
+        try {
+            return Optional.of(promptOf(name));
+        } catch (IllegalStateException e) {
+            return Optional.empty();
         }
     }
 

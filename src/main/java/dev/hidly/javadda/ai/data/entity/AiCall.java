@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-/** AI 호출 한 번의 기록이에요. 비용과 실패를 보려고 남기고, 서류 원문이나 답은 남기지 않아요. */
+/** AI 호출 한 번의 기록이에요. 비용과 실패를 보려고 남겨요. 보낸 입력과 받은 답은 보관 기간이 있는 AiCallContent에 따로 남겨요. */
 @Data
 @Builder
 @NoArgsConstructor

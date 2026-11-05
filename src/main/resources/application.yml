@@ -33,6 +33,8 @@ ai:
   prefetch: ${AI_PREFETCH:true}
   # 관리자 화면에서 AI 비용을 원으로 어림하는 환율. 모델의 input-price, output-price는 토큰 100만 개당 달러예요.
   krw-per-usd: ${AI_KRW_PER_USD:1400}
+  # 관리자 화면에서 보려고 AI에 보낸 입력과 받은 답을 남기는 날 수. 서류 원문이 들어 있어요. 0이면 남기지 않아요.
+  log-retention-days: ${AI_LOG_RETENTION_DAYS:30}
   openai:
     api-key: ${OPENAI_API_KEY:}
     base-url: ${OPENAI_BASE_URL:https://api.openai.com}

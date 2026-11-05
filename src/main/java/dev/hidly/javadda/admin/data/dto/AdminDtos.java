@@ -46,6 +46,11 @@ public final class AdminDtos {
     /** AI 호출 한 번이에요. cost는 설정한 단가로 어림한 달러이고, 단가를 모르면 null이에요. */
     public record AiCallRow(Long id, String provider, String model, String purpose, int inputTokens, int outputTokens,
                             long latencyMs, boolean success, String error, LocalDateTime createdAt, Double cost) {}
+    /**
+     * AI 호출 하나의 자세한 내용이에요. system은 지금의 프롬프트 파일이라 그때와 다를 수 있어요.
+     * input과 output은 보관 기간(retentionDays) 동안만 있고, 지났거나 남기기 전 호출이면 null이에요.
+     */
+    public record AiCallDetail(AiCallRow call, String system, String input, String output, int retentionDays) {}
     /** 합계예요. cost는 단가를 아는 호출만 더한 달러이고, unpricedCalls는 단가를 몰라 빠진 호출 수예요. latencyMs는 합이에요. */
     public record AiTotals(long calls, long failures, long inputTokens, long outputTokens, double cost,
                            long unpricedCalls, long latencyMs) {}

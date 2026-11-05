@@ -88,6 +88,25 @@ class AdminIntegrationTest {
         mvc.perform(get("/api/v1/admin/manage/ai-usage").with(user("member").roles("USER"))).andExpect(status().isForbidden());
     }
 
+    @Test void aiCallDetailShowsStoredInputOutputAndCurrentPrompt() throws Exception {
+        var call = dev.hidly.javadda.ai.data.entity.AiCall.builder().provider(dev.hidly.javadda.ai.data.enums.AiProvider.CLAUDE)
+                .model("claude-sonnet-5-5").purpose("posting").inputTokens(10).outputTokens(5).latencyMs(10).success(true)
+                .createdAt(java.time.LocalDateTime.now()).build();
+        em.persist(call);
+        em.persist(dev.hidly.javadda.ai.data.entity.AiCallContent.builder().callId(call.getId()).input("{\"title\":\"백엔드\"}")
+                .output("{\"required\":[]}").createdAt(call.getCreatedAt()).build());
+        em.flush();
+        mvc.perform(get("/api/v1/admin/manage/ai-calls/" + call.getId()).with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.call.purpose").value("posting"))
+                .andExpect(jsonPath("$.data.input").value("{\"title\":\"백엔드\"}"))
+                .andExpect(jsonPath("$.data.output").value("{\"required\":[]}"))
+                .andExpect(jsonPath("$.data.system").isString())
+                .andExpect(jsonPath("$.data.retentionDays").value(30));
+        mvc.perform(get("/api/v1/admin/manage/ai-calls/" + call.getId()).with(user("member").roles("USER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/manage/ai-calls/999999999").with(user("operator").roles("ADMIN"))).andExpect(status().isNotFound());
+    }
+
     @Test void roleChangeRevokesSessionsAndSelfChangeIsForbidden() throws Exception {
         User member = member(UserRole.USER);
         when(sessions.list(member.getEmail())).thenReturn(List.of());
