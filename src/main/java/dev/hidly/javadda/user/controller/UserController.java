@@ -9,7 +9,12 @@ import dev.hidly.javadda.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import dev.hidly.javadda.user.data.dto.request.PasswordChangeRequestDto;
+import dev.hidly.javadda.user.service.AuthService;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class UserController {
     private final UserService userService;
+    private final AuthService authService;
 
     @GetMapping("/me")
     @Operation(summary = "내 정보 조회")
@@ -33,5 +39,12 @@ public class UserController {
                                                                                     @RequestParam(defaultValue = "0") int page,
                                                                                     @RequestParam(defaultValue = "20") int size) {
         return userService.getLoginHistory(SecurityUtil.getUsername(), bearerToken, page, size);
+    }
+
+    @PutMapping("/me/password")
+    @Operation(summary = "내 비밀번호 바꾸기 (다른 기기는 로그아웃)")
+    public GlobalResponse<Void> changePassword(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearerToken,
+                                               @Valid @RequestBody PasswordChangeRequestDto request) {
+        return authService.changePassword(SecurityUtil.getUsername(), bearerToken, request);
     }
 }

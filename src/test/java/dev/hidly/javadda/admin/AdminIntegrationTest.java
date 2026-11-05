@@ -58,6 +58,7 @@ class AdminIntegrationTest {
         em.flush();
         em.clear();
         assertTrue(passwordEncoder.matches(temp, users.findById(member.getId()).orElseThrow().getPassword()));
+        assertTrue(users.findById(member.getId()).orElseThrow().isPasswordChangeRequired());
         verify(sessions).list(member.getEmail());
 
         User social = users.saveAndFlush(User.builder().email("admin-social-" + UUID.randomUUID() + "@example.com")
@@ -68,6 +69,30 @@ class AdminIntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/admin/manage/users/" + member.getId() + "/password").with(user("member").roles("USER")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test void adminSuspendsAndRestoresMember() throws Exception {
+        User member = member(UserRole.USER);
+        mvc.perform(patch("/api/v1/admin/manage/users/" + member.getId() + "/suspension").with(user("operator").roles("ADMIN"))
+                .contentType("application/json").content("{\"suspended\":true,\"reason\":\" 스팸 \"}")).andExpect(status().isOk());
+        em.flush();
+        em.clear();
+        User suspended = users.findById(member.getId()).orElseThrow();
+        assertTrue(suspended.isSuspended());
+        assertEquals("스팸", suspended.getSuspendReason());
+        verify(sessions).list(member.getEmail());
+        mvc.perform(get("/api/v1/admin/manage/users").param("status", "SUSPENDED").param("query", member.getEmail())
+                .with(user("operator").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].suspendReason").value("스팸"));
+        mvc.perform(patch("/api/v1/admin/manage/users/" + member.getId() + "/suspension").with(user("operator").roles("ADMIN"))
+                .contentType("application/json").content("{\"suspended\":false}")).andExpect(status().isOk());
+        em.flush();
+        em.clear();
+        assertFalse(users.findById(member.getId()).orElseThrow().isSuspended());
+        mvc.perform(patch("/api/v1/admin/manage/users/" + member.getId() + "/suspension").with(user(member.getEmail()).roles("ADMIN"))
+                .contentType("application/json").content("{\"suspended\":true}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/manage/users").param("status", "WRONG").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test void overviewAndPagedQueriesRunAgainstDatabase() throws Exception {

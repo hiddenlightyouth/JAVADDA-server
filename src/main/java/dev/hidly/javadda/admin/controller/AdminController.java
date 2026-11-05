@@ -17,13 +17,15 @@ public class AdminController {
     @GetMapping("/overview")
     public GlobalResponse<Overview> overview() { return service.overview(); }
     @GetMapping("/users")
-    public GlobalResponse<SliceResponseDto<Member>> users(@RequestParam(defaultValue="") String query, @RequestParam(defaultValue="ALL") String role, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
-        return service.users(query, role, page, size);
+    public GlobalResponse<SliceResponseDto<Member>> users(@RequestParam(defaultValue="") String query, @RequestParam(defaultValue="ALL") String role, @RequestParam(defaultValue="ALL") String status, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
+        return service.users(query, role, status, page, size);
     }
     @GetMapping("/users/{id}")
     public GlobalResponse<MemberDetail> user(@PathVariable Long id) { return service.user(id); }
     @PatchMapping("/users/{id}/role")
     public GlobalResponse<Void> role(@PathVariable Long id, @Valid @RequestBody RoleUpdate body) { return service.role(SecurityUtil.getUsername(), id, body); }
+    @PatchMapping("/users/{id}/suspension")
+    public GlobalResponse<Void> suspension(@PathVariable Long id, @Valid @RequestBody SuspensionUpdate body) { return service.suspend(SecurityUtil.getUsername(), id, body); }
     @PostMapping("/users/{id}/password")
     public GlobalResponse<PasswordReset> resetPassword(@PathVariable Long id) { return service.resetPassword(SecurityUtil.getUsername(), id); }
     @DeleteMapping("/users/{id}/sessions")

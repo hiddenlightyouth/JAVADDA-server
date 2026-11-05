@@ -55,6 +55,19 @@ public class User implements UserDetails {
     @Builder.Default
     private boolean socialOnly = false;
 
+    /** 관리자가 비밀번호를 초기화해서, 다음 로그인 때 새 비밀번호로 바꿔야 하는 계정이에요. */
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean passwordChangeRequired = false;
+
+    /** 관리자가 이용을 정지한 때예요. null이면 정지되지 않은 계정이에요. 정지된 계정은 로그인과 토큰 재발급이 막혀요. */
+    @Column
+    private LocalDateTime suspendedAt;
+
+    /** 관리자가 적은 정지 사유예요. 로그인을 막을 때 함께 보여주지는 않아요. */
+    @Column(length = 200)
+    private String suspendReason;
+
     @CreatedDate
     @Column(updatable = false)
     private LocalDateTime registeredAt;
@@ -62,6 +75,10 @@ public class User implements UserDetails {
     @UpdateTimestamp
     @Column
     private LocalDateTime modifiedAt;
+
+    public boolean isSuspended() {
+        return suspendedAt != null;
+    }
 
     @Override
     public String getUsername() {
@@ -80,7 +97,7 @@ public class User implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
-        return true;
+        return !isSuspended();
     }
 
     @Override

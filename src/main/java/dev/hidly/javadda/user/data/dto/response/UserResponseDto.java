@@ -25,4 +25,6 @@ public class UserResponseDto {
     /** 연결한 GitHub 아이디. 연결하지 않았으면 null이에요. */
     private String githubLogin;
     private boolean kakao;
+    /** 관리자가 비밀번호를 초기화해서 새 비밀번호로 바꿔야 해요. */
+    private boolean passwordChangeRequired;
 }

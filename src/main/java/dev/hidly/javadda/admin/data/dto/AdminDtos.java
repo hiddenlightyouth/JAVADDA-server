@@ -15,9 +15,15 @@ import java.util.List;
 /** 운영에 필요한 필드만 반환해요. 사용자 엔티티와 Redis 세션을 직접 직렬화하지 않아요. */
 public final class AdminDtos {
     private AdminDtos() {}
-    public record Member(Long id, String email, String name, UserRole role, boolean socialOnly, LocalDateTime registeredAt) {
-        public static Member from(User u) { return new Member(u.getId(), u.getEmail(), u.getName(), u.getRole(), u.isSocialOnly(), u.getRegisteredAt()); }
+    public record Member(Long id, String email, String name, UserRole role, boolean socialOnly, boolean passwordChangeRequired,
+                         LocalDateTime suspendedAt, String suspendReason, LocalDateTime registeredAt) {
+        public static Member from(User u) {
+            return new Member(u.getId(), u.getEmail(), u.getName(), u.getRole(), u.isSocialOnly(), u.isPasswordChangeRequired(),
+                    u.getSuspendedAt(), u.getSuspendReason(), u.getRegisteredAt());
+        }
     }
+    /** 이용 정지와 해제예요. 사유는 정지할 때만 남기고 200자까지예요. */
+    public record SuspensionUpdate(boolean suspended, @jakarta.validation.constraints.Size(max = 200) String reason) {}
     /** 관리자가 초기화한 임시 비밀번호예요. 이 응답에서 한 번만 보여줘요. */
     public record PasswordReset(String password) {}
     public record Device(String id, String name, String ipAddress, LocalDateTime createdAt, LocalDateTime lastUsedAt) {}

@@ -160,7 +160,8 @@ CREATE TABLE login_history (
 | `POST /auth/logout` | 로그아웃. 이 기기의 세션만 끝내고 Access Token을 블랙리스트에 넣어요. 다른 기기는 그대로예요 |
 | `GET /auth/sessions` | 로그인한 기기(세션) 목록. 지금 쓰는 기기(`current`)가 맨 앞이고 나머지는 최근에 쓴 것부터예요 |
 | `DELETE /auth/sessions/{sessionId}` | 다른 기기 로그아웃시키기. 그 기기의 토큰은 다음 요청부터 막혀요. 남의 세션이나 없는 세션은 404(C4046) |
-| `GET /users/me` | 내 정보(id, email, name, role, registeredAt) |
+| `GET /users/me` | 내 정보(id, email, name, role, registeredAt, passwordChangeRequired 등) |
+| `PUT /users/me/password` `{ currentPassword, newPassword }` | 내 비밀번호 바꾸기. 새 비밀번호는 8자에서 64자, 지금과 같으면 400(C4008), 지금 비밀번호가 틀리면 401(C4012), GitHub로만 가입한 계정은 400(C4009). 바꾸면 `passwordChangeRequired`를 지우고 지금 기기만 남기고 다른 세션을 지워요 |
 | `GET /users/me/login-history?page=&size=` | 로그인 기록(최근 것부터, `{ items, page, size, hasNext }`). size는 50까지, 지금 쓰는 기기의 로그인에 `current`가 붙어요 |
 | `GET /resumes` | 내 서류 전부(`list`, 최근 것부터)와 대표 서류 아이디(`primaryId`) |
 | `GET /resumes/{id}` | 서류 하나 |
@@ -300,6 +301,8 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 - 그 이메일로 이미 이메일 가입한 계정이 있으면 합치지 않고 C4096이에요. 이메일 가입은 이메일을 인증하지 않아서, 남이 먼저 가입해 둔 계정에 GitHub 주인이 들어가는 일을 막으려는 거예요. 그 사람은 이메일로 로그인한 뒤 내 정보에서 GitHub를 연결해요.
 - 연결(`POST /auth/social/github/link`)은 로그인한 계정에 GitHub를 붙여요. 다른 계정에 붙은 GitHub면 C4097이에요. 해제(`DELETE`)는 GitHub로만 가입한 계정이면 C4098이에요.
 - OAuth App은 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`(`github.login.*`)이고, 비어 있으면 이력서 만들기의 GitHub 연결 App(`GITHUB_CONNECT_*`)을 같이 써요. 같이 쓰려면 그 App의 Authorization callback URL이 사이트 주소(https://javadda.hidly.dev)여야 `/auth/github/callback`도 받아요(GitHub는 콜백 주소 아래의 경로를 받아요). 둘 다 없으면 로그인 버튼이 나오지 않아요.
+- 운영 DB는 `ddl-auto: validate`라서 비밀번호 초기화 표시와 이용 정지를 올리기 전에 아래를 먼저 실행해요.
+  ``ALTER TABLE `user` ADD COLUMN password_change_required BIT(1) NOT NULL DEFAULT 0, ADD COLUMN suspended_at DATETIME(6) NULL, ADD COLUMN suspend_reason VARCHAR(200) NULL;``
 - 내 정보(`GET /users/me`)에 `github`, `githubLogin`, `passwordSet`(GitHub로만 가입했으면 false), `kakao`(늘 false)가 있어요.
 - 오류: 꺼져 있거나 모르는 서비스 C4006(400), GitHub 계정 확인 실패 C4018(401), 인증된 대표 이메일 없음 C4016(400), 이미 이메일로 가입함 C4096, 다른 계정에 연결됨 C4097, 마지막 로그인 방법 C4098(409).
 
@@ -561,10 +564,11 @@ CREATE TABLE api_request_log (
 | 메서드와 주소 | 기능 |
 | --- | --- |
 | `GET /admin/manage/overview` | 회원, 관리자, 공고, 기업, 이력서, 리포트, 공모전, 블로그 글, AI 호출과 실패 누적 수 |
-| `GET /admin/manage/users` | 이름과 이메일 검색(`query`), 권한(`role=ALL/USER/ADMIN`), 페이지 조회 |
+| `GET /admin/manage/users` | 이름과 이메일 검색(`query`), 권한(`role=ALL/USER/ADMIN`), 상태(`status=ALL/ACTIVE/SUSPENDED`), 페이지 조회. 항목에 `passwordChangeRequired`, `suspendedAt`, `suspendReason`이 있어요 |
 | `GET /admin/manage/users/{id}` | 회원 정보, 현재 기기 목록, 최근 로그인 20건 |
 | `PATCH /admin/manage/users/{id}/role` | `{role: "USER" 또는 "ADMIN"}`. 내 계정 변경은 403. 변경 시 모든 세션과 예전 Refresh Token을 삭제해요 |
-| `POST /admin/manage/users/{id}/password` | 비밀번호 초기화. 헷갈리는 글자(0, O, 1, l, I)를 뺀 12자 임시 비밀번호를 만들어 `{password}`로 이 응답에서 한 번만 돌려주고, 모든 세션과 예전 Refresh Token을 삭제해요. 내 계정은 403, GitHub로만 가입한 계정은 400(C4007) |
+| `POST /admin/manage/users/{id}/password` | 비밀번호 초기화. 헷갈리는 글자(0, O, 1, l, I)를 뺀 12자 임시 비밀번호를 만들어 `{password}`로 이 응답에서 한 번만 돌려주고, 모든 세션과 예전 Refresh Token을 삭제해요. `passwordChangeRequired`를 켜서 회원은 다음 로그인 때 새 비밀번호를 정해야 해요(화면이 막아요). 내 계정은 403, GitHub로만 가입한 계정은 400(C4007) |
+| `PATCH /admin/manage/users/{id}/suspension` | `{suspended, reason?}`. 정지하면 `suspendedAt`과 사유(200자까지)를 남기고 모든 세션을 삭제해요. 정지된 계정은 로그인(이메일, GitHub, 앱 코드)과 토큰 재발급이 403(C4034)이에요. 비밀번호를 확인한 뒤에 막아서 정지 여부로 비밀번호를 알아낼 수 없어요. 해제하면 둘 다 지워요. 내 계정은 403 |
 | `DELETE /admin/manage/users/{id}/sessions` | 해당 회원의 모든 기기 로그인 해제. 내 계정에는 할 수 없어요 |
 | `DELETE /admin/manage/users/{id}/sessions/{sid}` | 해당 회원 소유의 기기 하나만 해제. 다른 회원 소유의 세션이면 404 |
 | `GET /admin/manage/postings` | 제목과 기업 검색(`query`), 상태(`status=ALL/OPEN/CLOSED`), 페이지 조회. OPEN은 closedAt이 없는 공고예요 |

@@ -61,10 +61,11 @@ public class AdminService {
         if (query.length() > 200) throw new InvalidParameterException();
         return "%" + query.trim().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
-    public GlobalResponse<SliceResponseDto<Member>> users(String query, String role, int page, int size) {
-        if (!role.matches("ALL|USER|ADMIN")) throw new InvalidParameterException();
+    public GlobalResponse<SliceResponseDto<Member>> users(String query, String role, String status, int page, int size) {
+        if (!role.matches("ALL|USER|ADMIN") || !status.matches("ALL|ACTIVE|SUSPENDED")) throw new InvalidParameterException();
         String where = " where (lower(u.email) like :q escape '!' or lower(u.name) like :q escape '!')";
         if (!role.equals("ALL")) where += " and u.role = dev.hidly.javadda.user.data.enums.UserRole." + role;
+        if (!status.equals("ALL")) where += status.equals("SUSPENDED") ? " and u.suspendedAt is not null" : " and u.suspendedAt is null";
         return GlobalResponse.ok(repository.page("select u from User u" + where + " order by u.id desc", User.class, Map.of("q", keyword(query)), page, size, Member::from));
     }
     public GlobalResponse<MemberDetail> user(Long id) {
@@ -93,9 +94,27 @@ public class AdminService {
         StringBuilder temp = new StringBuilder(12);
         for (int i = 0; i < 12; i++) temp.append(TEMP_CHARS.charAt(RANDOM.nextInt(TEMP_CHARS.length())));
         user.setPassword(passwordEncoder.encode(temp));
+        user.setPasswordChangeRequired(true);
         revoke(user);
         log.info("[resetPassword] 관리자 비밀번호 초기화: actor={}, user={}", actor, id);
         return GlobalResponse.ok(new PasswordReset(temp.toString()));
+    }
+    /** 이용을 정지하면 모든 기기에서 로그아웃시키고, 해제하면 다시 로그인할 수 있어요. 내 계정은 바꿀 수 없어요. */
+    @Transactional
+    public GlobalResponse<Void> suspend(String actor, Long id, SuspensionUpdate update) {
+        User user = require(User.class, id);
+        if (user.getEmail().equals(actor)) throw denied();
+        if (update.suspended()) {
+            String reason = update.reason() == null || update.reason().isBlank() ? null : update.reason().strip();
+            if (!user.isSuspended()) user.setSuspendedAt(LocalDateTime.now());
+            user.setSuspendReason(reason);
+            revoke(user);
+        } else {
+            user.setSuspendedAt(null);
+            user.setSuspendReason(null);
+        }
+        log.info("[suspend] 관리자 이용 정지 변경: actor={}, user={}, suspended={}", actor, id, update.suspended());
+        return GlobalResponse.ok();
     }
     public GlobalResponse<Void> revokeSessions(String actor, Long id, String sid) {
         User user = require(User.class, id);

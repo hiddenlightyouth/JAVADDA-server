@@ -35,6 +35,7 @@ public class UserService {
                         .github(user.getGithubId() != null)
                         .githubLogin(user.getGithubLogin())
                         .kakao(false)
+                        .passwordChangeRequired(user.isPasswordChangeRequired())
                         .build()
         );
     }

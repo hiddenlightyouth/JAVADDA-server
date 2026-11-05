@@ -1,6 +1,8 @@
 package dev.hidly.javadda.user.service;
 
 import dev.hidly.javadda.common.redis.RedisService;
+import dev.hidly.javadda.common.response.ErrorCode;
+import dev.hidly.javadda.common.response.GlobalException;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.common.security.AuthenticationToken;
 import dev.hidly.javadda.common.security.JwtTokenProvider;
@@ -17,6 +19,8 @@ import dev.hidly.javadda.user.data.dto.response.SessionResponseDto;
 import dev.hidly.javadda.user.data.dto.response.TokenResponseDto;
 import dev.hidly.javadda.user.data.entity.LoginHistory;
 import dev.hidly.javadda.user.data.entity.User;
+import dev.hidly.javadda.user.data.dto.request.PasswordChangeRequestDto;
+import dev.hidly.javadda.user.data.exception.AccountSuspendedException;
 import dev.hidly.javadda.user.data.exception.AppCodeInvalidException;
 import dev.hidly.javadda.user.data.exception.EmailDuplicationException;
 import dev.hidly.javadda.user.data.exception.PasswordInvalidException;
@@ -71,6 +75,14 @@ public class AuthService {
                 });
     }
 
+    /** 이용이 정지된 계정이면 로그인과 재발급을 막아요. 비밀번호를 확인한 뒤에 불러서, 정지 여부로 비밀번호를 알아낼 수 없어요. */
+    private void requireActive(User user) {
+        if (user.isSuspended()) {
+            log.info("[requireActive] 정지된 계정의 로그인 거부: {}", user.getEmail());
+            throw new AccountSuspendedException();
+        }
+    }
+
     private void validatePassword(String originalPassword, String password) {
         if(!passwordEncoder.matches(originalPassword, password)) {
             throw new PasswordInvalidException();
@@ -91,6 +103,7 @@ public class AuthService {
                 .refreshToken(authenticationToken.getRefreshToken())
                 .email(user.getEmail())
                 .name(user.getName())
+                .passwordChangeRequired(user.isPasswordChangeRequired())
                 .build();
     }
 
@@ -98,6 +111,7 @@ public class AuthService {
      * 새 기기의 로그인이에요. 세션을 만들어 Refresh Token을 그 세션에 두고, 로그인 기록을 남겨요.
      */
     private AuthenticationToken startSession(User user, String deviceName, ClientInfo client) {
+        requireActive(user);
         String sessionId = UUID.randomUUID().toString();
         AuthenticationToken tokens = tokenProvider.generateToken(createAuthentication(user), sessionId);
         LocalDateTime now = LocalDateTime.now();
@@ -185,6 +199,7 @@ public class AuthService {
                 throw new TokenInvalidException();
             }
             User user = getUserEntity(email);
+            requireActive(user);
             tokenProvider.deleteLegacyRefreshToken(email);
             log.info("[reissue] 예전 토큰을 세션으로 옮김: {}", email);
             return GlobalResponse.ok(createTokenResponse(user, startSession(user, null, client)));
@@ -197,6 +212,7 @@ public class AuthService {
         }
 
         User user = getUserEntity(email);
+        requireActive(user);
         AuthenticationToken authenticationToken = tokenProvider.generateToken(createAuthentication(user), sessionId);
         sessionStore.save(session.toBuilder()
                 .lastUsedAt(LocalDateTime.now())
@@ -308,6 +324,37 @@ public class AuthService {
             tokenProvider.blacklist(session.refreshToken());
         }
         log.info("[revokeSession] 다른 기기 로그아웃: {} {}", email, sessionId);
+        return GlobalResponse.ok();
+    }
+
+    /**
+     * 내 비밀번호를 바꿔요. 지금 비밀번호(초기화된 계정은 임시 비밀번호)가 맞아야 하고, 새 비밀번호는 지금과 달라야 해요.
+     * 바꾸면 초기화 표시를 지우고, 지금 쓰는 기기만 남기고 다른 기기는 로그아웃시켜요.
+     */
+    @Transactional
+    public GlobalResponse<Void> changePassword(String email, String bearerToken, PasswordChangeRequestDto request) {
+        User user = getUserEntity(email);
+        if (user.isSocialOnly()) {
+            throw new GlobalException(ErrorCode.PASSWORD_NOT_SET) {};
+        }
+        validatePassword(request.getCurrentPassword(), user.getPassword());
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPassword())) {
+            throw new GlobalException(ErrorCode.PASSWORD_SAME) {};
+        }
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setPasswordChangeRequired(false);
+        userRepository.save(user);
+        String current = currentSessionId(bearerToken);
+        sessionStore.list(email).stream()
+                .filter(session -> !session.sid().equals(current))
+                .forEach(session -> {
+                    sessionStore.delete(session);
+                    if (session.refreshToken() != null) {
+                        tokenProvider.blacklist(session.refreshToken());
+                    }
+                });
+        tokenProvider.deleteLegacyRefreshToken(email);
+        log.info("[changePassword] 비밀번호 변경: {}", email);
         return GlobalResponse.ok();
     }
 }
