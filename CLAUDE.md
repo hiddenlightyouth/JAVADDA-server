@@ -461,7 +461,11 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 | `GET /api/public/v1/skills`, `/{name}` | skills:read | `axis`로 걸러요. 별칭, 공고 비중(share), 6개월 변화(change), 하나면 추천 강의. 비중과 변화를 모르면 null이에요(화면 계산용 0.1 어림값을 내보내지 않아요, `knownShareOf`) |
 | `GET /api/public/v1/stats/postings` | stats:read | 열린 공고 수, 이번 주 올라온 수와 마감 수, 상시 채용 수, 직군, 경력, 분류별 수, 공고 많은 기업 20곳, 많이 찾는 필수와 우대 역량 30개(비율) |
 | `GET /api/public/v1/blogs`, `/blogs/outlook` | blogs:read | 화면의 /blogs와 같아요 |
-| `GET /api/public/v1/contests` | contests:read | 화면의 /contests와 같아요 |
+| `GET /api/public/v1/contests` | contests:read | 마감하지 않은 공모전 전체(`PublicContestService`). `query`(제목과 주최), `category`(공모전 분야), `status`(all 기본, open 접수 중, upcoming 접수 예정), `sort`(deadline 기본, recent), 페이지. 항목은 `PublicDtos.Contest`로 화면용 칸에 `daysLeft`(오늘 마감이면 0, 모르면 null)와 `status`(open, upcoming, closed)를 더해요 |
+| `GET /api/public/v1/contests/open`, `/upcoming` | contests:read | 지금 접수할 수 있는 것(시작일이 지났거나 모름), 접수 예정(시작이 가까운 순서) |
+| `GET /api/public/v1/contests/closing?days=7` | contests:read | 오늘부터 days일 안에 마감(0은 오늘 마감, 90까지), 마감이 가까운 순서 |
+| `GET /api/public/v1/contests/new?date=` | contests:read | 그날 처음 모은 공모전. `date`나 `from`과 `to`(31일까지, from만 주면 오늘까지), 없으면 오늘. 마감한 것도 지우기 전까지 나와요 |
+| `GET /api/public/v1/contests/categories`, `/{id}` | contests:read | 분야 열두 가지마다 마감하지 않은 수(count)와 접수 중인 수(open), 공모전 하나 |
 
 운영 DB는 `ddl-auto: validate`라 배포 전에 아래를 먼저 실행해요.
 

@@ -1,11 +1,13 @@
 package dev.hidly.javadda.openapi.dto;
 
 import dev.hidly.javadda.company.data.enums.CompanyCategory;
+import dev.hidly.javadda.contest.data.dto.ContestLinkDto;
 import dev.hidly.javadda.posting.data.enums.CareerLevel;
 import dev.hidly.javadda.posting.data.enums.JobFamily;
 import dev.hidly.javadda.posting.data.enums.PostingSource;
 import dev.hidly.javadda.skill.data.dto.CourseResponseDto;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -45,4 +47,14 @@ public final class PublicDtos {
     public record Stats(long openPostings, long postedThisWeek, long closingThisWeek, long rolling, List<Count> byFamily,
                         List<Count> byCareer, List<Count> byCategory, List<CompanyCount> topCompanies,
                         List<SkillCount> requiredSkills, List<SkillCount> preferredSkills, LocalDateTime generatedAt) {}
+
+    /**
+     * 공모전 하나예요. daysLeft는 오늘부터 마감까지 남은 날(오늘 마감이면 0, 마감을 모르면 null)이고,
+     * status는 open(접수 중), upcoming(접수 예정), closed(마감)예요.
+     */
+    public record Contest(String id, String title, String organizer, List<String> categories, LocalDate startDate, LocalDate deadline,
+                          Integer daysLeft, String status, String imageUrl, String prize, List<ContestLinkDto> links, LocalDateTime firstSeenAt) {}
+
+    /** 분야 하나의 마감하지 않은 공모전 수(count)와 그중 지금 접수 중인 수(open)예요. */
+    public record ContestCategoryCount(String category, long count, long open) {}
 }

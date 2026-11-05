@@ -6,14 +6,16 @@ import dev.hidly.javadda.blog.data.dto.BlogDigestResponseDto;
 import dev.hidly.javadda.blog.data.dto.BlogOutlookResponseDto;
 import dev.hidly.javadda.blog.service.BlogService;
 import dev.hidly.javadda.common.response.GlobalResponse;
-import dev.hidly.javadda.contest.data.dto.ContestResponseDto;
-import dev.hidly.javadda.contest.service.ContestService;
 import dev.hidly.javadda.openapi.dto.PublicDtos.*;
 import dev.hidly.javadda.openapi.service.PublicApiService;
+import dev.hidly.javadda.openapi.service.PublicContestService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
 
 import java.util.List;
 
@@ -28,7 +30,7 @@ import java.util.List;
 public class PublicApiController {
     private final PublicApiService service;
     private final BlogService blogs;
-    private final ContestService contests;
+    private final PublicContestService contests;
 
     @GetMapping("/postings")
     @RequireScope(ApiScope.POSTINGS)
@@ -85,6 +87,57 @@ public class PublicApiController {
 
     @GetMapping("/contests")
     @RequireScope(ApiScope.CONTESTS)
-    @Operation(summary = "마감하지 않은 공모전")
-    public GlobalResponse<List<ContestResponseDto>> contests() { return contests.getContests(); }
+    @Operation(summary = "마감하지 않은 공모전 전체. status는 all(기본), open, upcoming, sort는 deadline(기본)이나 recent")
+    public GlobalResponse<Page<Contest>> contests(@RequestParam(required = false) String query, @RequestParam(required = false) String category,
+                                                  @RequestParam(required = false) String status, @RequestParam(required = false) String sort,
+                                                  @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return GlobalResponse.ok(contests.contests(query, category, status, sort, page, size));
+    }
+
+    @GetMapping("/contests/open")
+    @RequireScope(ApiScope.CONTESTS)
+    @Operation(summary = "지금 접수할 수 있는 공모전")
+    public GlobalResponse<Page<Contest>> openContests(@RequestParam(required = false) String query, @RequestParam(required = false) String category,
+                                                      @RequestParam(required = false) String sort, @RequestParam(defaultValue = "0") int page,
+                                                      @RequestParam(defaultValue = "20") int size) {
+        return GlobalResponse.ok(contests.open(query, category, sort, page, size));
+    }
+
+    @GetMapping("/contests/upcoming")
+    @RequireScope(ApiScope.CONTESTS)
+    @Operation(summary = "접수를 아직 시작하지 않은 공모전. 접수 시작이 가까운 순서")
+    public GlobalResponse<Page<Contest>> upcomingContests(@RequestParam(required = false) String query, @RequestParam(required = false) String category,
+                                                          @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return GlobalResponse.ok(contests.upcoming(query, category, page, size));
+    }
+
+    @GetMapping("/contests/closing")
+    @RequireScope(ApiScope.CONTESTS)
+    @Operation(summary = "오늘부터 days일 안에 마감하는 공모전. days는 0(오늘 마감)부터 90까지, 기본 7")
+    public GlobalResponse<Page<Contest>> closingContests(@RequestParam(defaultValue = "7") int days, @RequestParam(required = false) String query,
+                                                         @RequestParam(required = false) String category, @RequestParam(defaultValue = "0") int page,
+                                                         @RequestParam(defaultValue = "20") int size) {
+        return GlobalResponse.ok(contests.closing(days, query, category, page, size));
+    }
+
+    @GetMapping("/contests/new")
+    @RequireScope(ApiScope.CONTESTS)
+    @Operation(summary = "그날 새로 올라온 공모전. date나 from과 to(31일까지), 주지 않으면 오늘")
+    public GlobalResponse<Page<Contest>> newContests(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                                     @RequestParam(required = false) String category, @RequestParam(defaultValue = "0") int page,
+                                                     @RequestParam(defaultValue = "20") int size) {
+        return GlobalResponse.ok(contests.added(date, from, to, category, page, size));
+    }
+
+    @GetMapping("/contests/categories")
+    @RequireScope(ApiScope.CONTESTS)
+    @Operation(summary = "분야마다 마감하지 않은 공모전 수와 접수 중인 수")
+    public GlobalResponse<List<ContestCategoryCount>> contestCategories() { return GlobalResponse.ok(contests.categories()); }
+
+    @GetMapping("/contests/{id}")
+    @RequireScope(ApiScope.CONTESTS)
+    @Operation(summary = "공모전 하나. 마감한 공모전도 서버가 지우기 전(마감 뒤 7일)까지 있어요")
+    public GlobalResponse<Contest> contest(@PathVariable String id) { return GlobalResponse.ok(contests.contest(id)); }
 }
