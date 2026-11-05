@@ -41,6 +41,7 @@ public enum ErrorCode {
     SOCIAL_EMAIL_REGISTERED("C4096", "이미 이메일로 가입한 계정입니다.", 409),
     SOCIAL_ALREADY_LINKED("C4097", "이미 다른 계정에 연결된 소셜 계정입니다.", 409),
     SOCIAL_UNLINK_LAST("C4098", "로그인할 방법이 하나는 남아 있어야 합니다.", 409),
+    API_KEY_NOT_ISSUABLE("C4099", "승인된 키만 발급할 수 있습니다.", 409),
     API_RATE_LIMITED("C429", "호출 한도를 넘었습니다. 잠시 뒤에 다시 시도해 주세요.", 429),
     FILE_TOO_LARGE("C413", "파일이 너무 큽니다. 10MB까지 올릴 수 있습니다.", 413),
     RESUME_PARSE_FAILED("C4221", "서류에서 글을 읽지 못했습니다.", 422),

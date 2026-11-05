@@ -15,7 +15,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** API 키 요청과 응답이에요. 키 원문은 만들 때의 응답(Created)에만 있어요. */
+/** API 키 요청과 응답이에요. 키 원문은 발급할 때의 응답(Created)에만 있어요. */
 public final class ApiKeyDtos {
     private ApiKeyDtos() {}
 
@@ -44,17 +44,17 @@ public final class ApiKeyDtos {
     public record KeyView(Long id, String name, String purpose, String site, String prefix, ApiKeyStatus status,
                           List<String> requestedScopes, List<String> scopes, int perMinute, int perDay,
                           LocalDateTime expiresAt, String note, LocalDateTime createdAt, LocalDateTime reviewedAt,
-                          LocalDateTime lastUsedAt, long callsToday, Owner owner, String reviewedBy) {
+                          LocalDateTime lastUsedAt, LocalDateTime issuedAt, long callsToday, Owner owner, String reviewedBy) {
         public static KeyView of(ApiKey k, long callsToday, boolean admin) {
             return new KeyView(k.getId(), k.getName(), k.getPurpose(), k.getSite(), k.getKeyPrefix(), k.getStatus(),
                     k.getRequestedScopes(), k.getScopes(), k.getPerMinute(), k.getPerDay(), k.getExpiresAt(), k.getNote(),
-                    k.getCreatedAt(), k.getReviewedAt(), k.getLastUsedAt(), callsToday,
+                    k.getCreatedAt(), k.getReviewedAt(), k.getLastUsedAt(), k.getIssuedAt(), callsToday,
                     admin ? new Owner(k.getUser().getId(), k.getUser().getName(), k.getUser().getEmail()) : null,
                     admin ? k.getReviewedBy() : null);
         }
     }
 
-    /** 키를 요청한 직후의 응답이에요. key는 이때 한 번만 보여줘요. */
+    /** 키를 발급(재발급)한 직후의 응답이에요. key는 이때 한 번만 보여줘요. */
     public record Created(String key, KeyView apiKey) {}
 
     public record Request(Long id, Long apiKeyId, String scope, String method, String path, int status, long latencyMs,

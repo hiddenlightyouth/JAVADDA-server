@@ -26,7 +26,8 @@ import java.util.Map;
 
 /**
  * API 키를 요청하고, 관리자가 승인하거나 거절하고, 권한과 한도를 고쳐요.
- * 사용자는 키를 다섯 개까지(심사 중과 사용 중을 합쳐) 가질 수 있고, 키 원문은 요청할 때 한 번만 받아요.
+ * 사용자는 키를 다섯 개까지(심사 중과 사용 중을 합쳐) 가질 수 있어요. 요청할 때는 키를 만들지 않고,
+ * 승인된 뒤 사용자가 발급하면 원문을 그때 한 번만 받아요. 다시 발급하면 예전 키는 바로 쓸 수 없어요.
  */
 @Slf4j
 @Service
@@ -53,20 +54,33 @@ public class ApiKeyService {
     }
 
     @Transactional
-    public GlobalResponse<Created> request(String email, KeyRequest request) {
+    public GlobalResponse<KeyView> request(String email, KeyRequest request) {
         User user = auth.getUserEntity(email);
         if (keys.countByUserAndStatusIn(user, List.of(ApiKeyStatus.PENDING, ApiKeyStatus.APPROVED)) >= MAX_KEYS) {
             throw new ApiKeyException(ErrorCode.API_KEY_LIMIT);
         }
         String site = request.site() == null || request.site().isBlank() ? null : webUrl(request.site().strip());
         List<String> scopes = request.scopes().stream().distinct().map(ApiScope::getValue).toList();
-        String raw = ApiKeys.generate();
         ApiKey key = keys.save(ApiKey.builder().user(user).name(request.name().strip()).purpose(request.purpose().strip()).site(site)
-                .keyHash(ApiKeys.hash(raw)).keyPrefix(ApiKeys.prefixOf(raw)).requestedScopes(scopes).scopes(scopes)
+                .requestedScopes(scopes).scopes(scopes)
                 .status(ApiKeyStatus.PENDING).perMinute(DEFAULT_PER_MINUTE).perDay(DEFAULT_PER_DAY)
                 .createdAt(LocalDateTime.now()).build());
         log.info("[request] API 키 요청: user={}, key={}, scopes={}", user.getId(), key.getId(), scopes);
-        return GlobalResponse.ok(new Created(raw, KeyView.of(key, 0, false)));
+        return GlobalResponse.ok(KeyView.of(key, 0, false));
+    }
+
+    /** 승인된 내 키를 발급해요. 이미 발급했으면 새 키로 바꿔서 예전 키는 바로 막혀요. 원문은 이 응답에만 있어요. */
+    @Transactional
+    public GlobalResponse<Created> issue(String email, Long id) {
+        ApiKey key = own(email, id);
+        if (key.getStatus() != ApiKeyStatus.APPROVED) throw new ApiKeyException(ErrorCode.API_KEY_NOT_ISSUABLE);
+        boolean reissue = key.getKeyHash() != null;
+        String raw = ApiKeys.generate();
+        key.setKeyHash(ApiKeys.hash(raw));
+        key.setKeyPrefix(ApiKeys.prefixOf(raw));
+        key.setIssuedAt(LocalDateTime.now());
+        log.info("[issue] API 키 {}: key={}", reissue ? "재발급" : "발급", id);
+        return GlobalResponse.ok(new Created(raw, KeyView.of(key, usage.callsToday(id), false)));
     }
 
     /** 내 키를 해지해요. 심사 중이면 요청을 거둬요. */

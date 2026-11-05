@@ -27,8 +27,12 @@ public class ApiKeyController {
     public GlobalResponse<List<KeyView>> mine() { return service.mine(SecurityUtil.getUsername()); }
 
     @PostMapping("/api/v1/api-keys")
-    @Operation(summary = "API 키 요청. 응답의 key는 이때 한 번만 보여줘요")
-    public GlobalResponse<Created> request(@Valid @RequestBody KeyRequest body) { return service.request(SecurityUtil.getUsername(), body); }
+    @Operation(summary = "API 키 요청. 키는 승인된 뒤 발급해요")
+    public GlobalResponse<KeyView> request(@Valid @RequestBody KeyRequest body) { return service.request(SecurityUtil.getUsername(), body); }
+
+    @PostMapping("/api/v1/api-keys/{id}/issue")
+    @Operation(summary = "승인된 API 키 발급(재발급). 응답의 key는 이때 한 번만 보여주고, 예전 키는 바로 막혀요")
+    public GlobalResponse<Created> issue(@PathVariable Long id) { return service.issue(SecurityUtil.getUsername(), id); }
 
     @DeleteMapping("/api/v1/api-keys/{id}")
     @Operation(summary = "내 API 키 해지(심사 중이면 요청 거두기)")

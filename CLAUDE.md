@@ -431,17 +431,20 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 외부 서비스가 우리 자료를 쓰도록 `/api/public/v1`을 열어요. 로그인 대신 요청 헤더 `X-API-Key`의 키로 막아요(`SecurityConfiguration`은 permitAll, 문지기는 `apikey/web/ApiKeyInterceptor`).
 
 - 키(`ApiKey`, `api_key`)는 사용자가 이름, 사유, 서비스 주소, 권한을 적어 요청하면(POST /api-keys) 심사 중(PENDING)으로 만들어지고, 관리자가 승인(APPROVED)해야 써요. 거절(REJECTED)한 키는 다시 승인할 수 있고, 해지(REVOKED)한 키는 바꿀 수 없어요(C4095). 사용자는 심사 중과 사용 중을 합쳐 다섯 개까지예요(C4094).
-- 키 원문은 `jvd_`와 32바이트 무작위 값(base64url)이고, 요청 응답에서 한 번만 줘요. DB에는 SHA-256 값(`key_hash`)과 앞부분(`key_prefix`, jvd_와 여덟 글자)만 남겨요(`ApiKeys`).
+- 요청할 때는 키를 만들지 않아요. 승인된 뒤 사용자가 발급(POST /api-keys/{id}/issue)하면 원문을 그 응답에서 한 번만 줘요. 다시 발급하면 새 키로 바꿔서 예전 키는 바로 C4015예요. 승인되지 않은 키는 발급할 수 없어요(C4099). 키 원문은 `jvd_`와 32바이트 무작위 값(base64url)이고, DB에는 SHA-256 값(`key_hash`)과 앞부분(`key_prefix`, jvd_와 여덟 글자), 발급한 때(`issued_at`)만 남겨요(`ApiKeys`). 발급 전에는 셋 다 null이에요.
+- 운영 DB는 `ddl-auto: validate`라서 배포 전에 아래를 실행해요.
+  `ALTER TABLE api_key MODIFY key_hash VARCHAR(64) NULL, MODIFY key_prefix VARCHAR(20) NULL, ADD COLUMN issued_at DATETIME(6) NULL;`
 - 권한(`ApiScope`)은 `postings:read`, `companies:read`, `skills:read`, `stats:read`, `blogs:read`, `contests:read`예요. 요청한 권한(`requestedScopes`)과 관리자가 준 권한(`scopes`)을 따로 둬서 일부만 줄 수 있어요. 공개 API 메서드마다 `@RequireScope`를 붙여요. 새 공개 API를 더하거나 응답을 바꾸면 권한도 더하고 프론트의 문서(`src/lib/apiDocs.ts`)도 고쳐요.
 - 한도는 키마다 1분(`perMinute`, 기본 60)과 하루(`perDay`, 한국 시각, 기본 1만)예요. Redis에 `api:rate:{키}:m:{분}`, `api:rate:{키}:d:{날짜}`로 세고(`ApiRateLimiter`), 넘으면 429(C429)와 `Retry-After`를 줘요. 응답에는 `X-RateLimit-Limit`, `X-RateLimit-Remaining`(오늘 남은 수)을 붙여요. Redis에 닿지 못하면 막지 않아요. 사용 기간(`expiresAt`)이 지나면 C4032예요.
 - 키를 알 수 있는 호출은 막힌 것까지 모두 `api_request_log`에 남겨요(키, 권한, 메서드, 주소 모양, 응답 코드, 걸린 시간, IP). 응답 내용은 남기지 않아요. 1년이 지나면 매일 새벽 3시 40분에 지워요(`ApiRequestLogCleaner`). 마지막으로 쓴 때(`lastUsedAt`)는 1분에 한 번만 고쳐요.
-- 오류: 키 없음 C4014(401), 없는 키 C4015(401), 승인 전이나 해지 C4031(403), 기간 끝남 C4032(403), 권한 없음 C4033(403), 한도 넘음 C429(429).
+- 오류: 키 없음 C4014(401), 없는 키나 재발급 전 키 C4015(401), 승인 전이나 해지 C4031(403), 기간 끝남 C4032(403), 권한 없음 C4033(403), 한도 넘음 C429(429).
 
 | 메서드와 주소 | 기능 |
 | --- | --- |
 | `GET /api-keys/scopes` | 고를 수 있는 권한(value, label, description). API 문서가 쓰려고 로그인 없이 열어 둬요 |
 | `GET /api-keys` | 내 키 목록(오늘 호출 수 포함) |
-| `POST /api-keys` | `{name, purpose(10자 이상), site?, scopes}`. 응답 `{key, apiKey}`의 key는 이때 한 번만 줘요 |
+| `POST /api-keys` | `{name, purpose(10자 이상), site?, scopes}`. 키 하나(KeyView)를 돌려주고, 키 원문은 아직 없어요 |
+| `POST /api-keys/{id}/issue` | 승인된 내 키 발급과 재발급. 응답 `{key, apiKey}`의 key는 이때 한 번만 줘요. 예전 키는 바로 막혀요 |
 | `DELETE /api-keys/{id}` | 내 키 해지(심사 중이면 요청 거두기). 남의 키는 404 |
 | `GET /api-keys/{id}/usage?days=` | 내 키의 호출량(1에서 365일) |
 | `GET /admin/manage/api-keys` | `query`(키 이름, 요청자 이름과 이메일), `status`(all, pending, approved, rejected, revoked), 심사 중이 먼저 |

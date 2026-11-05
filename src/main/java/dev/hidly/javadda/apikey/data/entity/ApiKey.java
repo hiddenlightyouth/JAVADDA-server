@@ -29,7 +29,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 외부 API 키예요. 키 원문은 만들 때 한 번만 보여주고, DB에는 SHA-256 값과 앞부분(prefix)만 남겨요.
+ * 외부 API 키예요. 요청할 때는 키를 만들지 않고, 승인된 뒤 사용자가 발급(재발급)할 때 원문을 한 번만 보여줘요.
+ * DB에는 SHA-256 값과 앞부분(prefix)만 남기고, 발급 전에는 둘 다 null이에요.
  * 요청한 권한(requestedScopes)과 관리자가 준 권한(scopes)을 따로 둬서, 관리자가 일부만 줄 수 있어요.
  */
 @Getter
@@ -60,12 +61,15 @@ public class ApiKey {
     @Column(length = 500)
     private String site;
 
-    @Column(nullable = false, unique = true, length = 64)
+    @Column(unique = true, length = 64)
     private String keyHash;
 
     /** 화면에 보여줄 키 앞부분(jvd_ab12cd34) */
-    @Column(nullable = false, length = 20)
+    @Column(length = 20)
     private String keyPrefix;
+
+    /** 마지막으로 발급(재발급)한 때. 발급 전에는 null이에요. */
+    private LocalDateTime issuedAt;
 
     @Convert(converter = StringListConverter.class)
     @Column(nullable = false, length = 1000)
