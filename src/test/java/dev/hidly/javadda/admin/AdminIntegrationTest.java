@@ -62,6 +62,32 @@ class AdminIntegrationTest {
         mvc.perform(get("/api/v1/admin/manage/postings").param("status", "invalid").with(user("operator").roles("ADMIN"))).andExpect(status().isBadRequest());
     }
 
+    @Test void aiUsageGroupsCallsAndEstimatesCost() throws Exception {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        for (boolean success : List.of(true, true, false)) {
+            em.persist(dev.hidly.javadda.ai.data.entity.AiCall.builder().provider(dev.hidly.javadda.ai.data.enums.AiProvider.CLAUDE)
+                    .model("claude-sonnet-5-5").purpose("usage-test").inputTokens(1_000_000).outputTokens(100_000)
+                    .latencyMs(1000).success(success).error(success ? null : "fail").createdAt(now).build());
+        }
+        em.persist(dev.hidly.javadda.ai.data.entity.AiCall.builder().provider(dev.hidly.javadda.ai.data.enums.AiProvider.OPENAI)
+                .model("unknown-model").purpose("usage-test").inputTokens(10).outputTokens(10).latencyMs(10).success(true).createdAt(now).build());
+        em.flush();
+        mvc.perform(get("/api/v1/admin/manage/ai-usage").param("days", "7").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.daily.length()").value(7))
+                .andExpect(jsonPath("$.data.previous").exists())
+                .andExpect(jsonPath("$.data.purposes[?(@.key == 'usage-test')].total.calls").value(4))
+                .andExpect(jsonPath("$.data.purposes[?(@.key == 'usage-test')].total.failures").value(1))
+                .andExpect(jsonPath("$.data.purposes[?(@.key == 'usage-test')].total.unpricedCalls").value(1))
+                .andExpect(jsonPath("$.data.models[?(@.key == 'claude-sonnet-5-5')].total.cost").value(9.0))
+                .andExpect(jsonPath("$.data.models[?(@.key == 'claude-sonnet-5-5')].inputPrice").value(2.0));
+        mvc.perform(get("/api/v1/admin/manage/ai-usage").param("days", "0").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.previous").doesNotExist());
+        mvc.perform(get("/api/v1/admin/manage/ai-usage").param("days", "400").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/manage/ai-usage").with(user("member").roles("USER"))).andExpect(status().isForbidden());
+    }
+
     @Test void roleChangeRevokesSessionsAndSelfChangeIsForbidden() throws Exception {
         User member = member(UserRole.USER);
         when(sessions.list(member.getEmail())).thenReturn(List.of());

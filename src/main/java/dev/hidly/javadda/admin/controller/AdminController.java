@@ -2,7 +2,6 @@ package dev.hidly.javadda.admin.controller;
 
 import dev.hidly.javadda.admin.data.dto.AdminDtos.*;
 import dev.hidly.javadda.admin.service.AdminService;
-import dev.hidly.javadda.ai.data.entity.AiCall;
 import dev.hidly.javadda.common.response.GlobalResponse;
 import dev.hidly.javadda.common.response.SliceResponseDto;
 import dev.hidly.javadda.common.security.SecurityUtil;
@@ -40,7 +39,9 @@ public class AdminController {
     @PutMapping("/companies/{id}")
     public GlobalResponse<Void> company(@PathVariable String id, @Valid @RequestBody CompanyUpdate body) { return service.updateCompany(SecurityUtil.getUsername(), id, body); }
     @GetMapping("/ai-calls")
-    public GlobalResponse<SliceResponseDto<AiCall>> calls(@RequestParam(defaultValue="false") boolean failed, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) { return service.aiCalls(failed, page, size); }
+    public GlobalResponse<SliceResponseDto<AiCallRow>> calls(@RequestParam(defaultValue="false") boolean failed, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) { return service.aiCalls(failed, page, size); }
+    @GetMapping("/ai-usage")
+    public GlobalResponse<AiUsage> aiUsage(@RequestParam(defaultValue="30") int days) { return service.aiUsage(days); }
     @PatchMapping("/sources/{id}")
     public GlobalResponse<Void> source(@PathVariable Long id, @Valid @RequestBody EnabledUpdate body) { return service.enableSource(SecurityUtil.getUsername(), id, body.enabled()); }
 }

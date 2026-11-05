@@ -8,6 +8,7 @@ import dev.hidly.javadda.posting.data.enums.JobFamily;
 import dev.hidly.javadda.user.data.entity.User;
 import dev.hidly.javadda.user.data.enums.UserRole;
 import jakarta.validation.constraints.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -42,4 +43,16 @@ public final class AdminDtos {
                                 @Size(max=500) String techBlog, CompanyCategory category, @NotNull @Min(0) Integer displayOrder) {}
     public record Overview(long users, long admins, long postings, long openPostings, long companies,
                            long resumes, long reports, long contests, long blogs, long aiCalls, long aiFailures) {}
+    /** AI 호출 한 번이에요. cost는 설정한 단가로 어림한 달러이고, 단가를 모르면 null이에요. */
+    public record AiCallRow(Long id, String provider, String model, String purpose, int inputTokens, int outputTokens,
+                            long latencyMs, boolean success, String error, LocalDateTime createdAt, Double cost) {}
+    /** 합계예요. cost는 단가를 아는 호출만 더한 달러이고, unpricedCalls는 단가를 몰라 빠진 호출 수예요. latencyMs는 합이에요. */
+    public record AiTotals(long calls, long failures, long inputTokens, long outputTokens, double cost,
+                           long unpricedCalls, long latencyMs) {}
+    public record AiDay(LocalDate date, long calls, long failures, long inputTokens, long outputTokens, double cost) {}
+    /** 모델이나 용도 하나의 합계예요. 단가(토큰 100만 개당 달러)는 모델 묶음에만 있어요. */
+    public record AiGroup(String key, String label, String provider, AiTotals total, Double inputPrice, Double outputPrice) {}
+    /** days가 0이면 전체 기간이고, previous는 바로 앞 같은 길이의 기간이에요(전체 기간이면 null). */
+    public record AiUsage(int days, LocalDate from, LocalDate to, double krwPerUsd, AiTotals total, AiTotals previous,
+                          List<AiDay> daily, List<AiGroup> models, List<AiGroup> purposes) {}
 }

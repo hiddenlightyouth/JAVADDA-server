@@ -456,13 +456,16 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 | `PUT /admin/manage/postings/{id}` | 제목, 직군, 경력, 지역, 마감일, 필수 및 우대 역량, 요약, 원문 주소, 내림 상태(`closed`) 수정 |
 | `GET /admin/manage/companies` | 기업명 검색(`query`), 노출 순서대로 페이지 조회 |
 | `PUT /admin/manage/companies/{id}` | 이름, 대체 글자, 산업, 홈페이지, 기술 블로그, 분류, 노출 순서 수정 |
-| `GET /admin/manage/ai-calls` | 최신 AI 호출부터 페이지 조회. `failed=true`면 실패만 조회 |
+| `GET /admin/manage/ai-calls` | 최신 AI 호출부터 페이지 조회. `failed=true`면 실패만 조회. 줄마다 provider와 어림 비용(`cost`, 달러, 단가를 모르면 null) |
+| `GET /admin/manage/ai-usage` | `days`(1에서 365, 0이면 전체, 기본 30) 동안의 AI 사용량. 합계(`total`: calls, failures, inputTokens, outputTokens, cost, unpricedCalls, latencyMs 합), 직전 같은 길이 기간(`previous`, 전체면 null), 날짜별(`daily`, 빈 날도 0으로), 모델별과 용도별(`models`, `purposes`, 비용 큰 순서, 모델은 label, provider, 100만 토큰당 단가), 원 환율(`krwPerUsd`) |
 | `PATCH /admin/manage/sources/{id}` | `{enabled: true 또는 false}`로 수집처 활성화 변경. 다음 수집부터 적용 |
 | `GET /admin/crawl/status` | `{running: boolean}` 수집 실행 여부 |
 
 목록 응답은 `{items, page, size, hasNext}`예요. page는 0부터 100000까지, size는 1부터 100까지이고 기본은 20이에요. 검색어는 최대 200자이고 SQL 와일드카드를 일반 글자로 검색해요. 주소는 HTTP와 HTTPS만 허용해요. 입력값 길이와 enum을 검증해 잘못된 값은 400으로 반환해요.
 
 공고를 내리면 closedAt만 설정하므로 기존 리포트를 삭제하지 않아요. 내린 공고를 다시 공개할 수도 있어요. 수집 공고의 편집 내용은 다음 수집에서 원문으로 갱신될 수 있어요. 기업 노출 순서는 0부터 999까지면 추천 기업, 1000 이상이면 추천 기업에서 숨김이에요. 일반 기업 데이터는 유지해요.
+
+AI 비용은 `AiPricing`이 `application.yml`의 모델 단가(`ai.openai.models[]`와 `ai.claude.models[]`의 `input-price`, `output-price`, 토큰 100만 개당 달러)로 어림해요. 키가 없는 공급자의 모델도 지난 기록을 계산하려고 찾아요. 원 환율은 `ai.krw-per-usd`(`AI_KRW_PER_USD`, 기본 1400)예요. 단가가 바뀌면 이 설정을 고쳐요. 지금 값은 OpenAI GPT-6.1 Sol $2와 $10, GPT-6 Luna $0.10과 $0.50, GPT-6 Astra $10과 $50, Claude Sonnet 5.5 $2와 $10, Haiku 5.5 $0.10과 $0.50, Opus 5.5 $4와 $20(입력, 출력)이에요.
 
 관리자 도메인의 AdminRepository는 운영 화면용으로 여러 도메인을 조회하는 전용 저장소예요. 목록은 DB에서 페이징하고, 수정은 짧은 트랜잭션에서 수행해요. 새 DB 컬럼이나 마이그레이션은 필요하지 않아요. 최초 관리자 지정은 운영자가 기존 user 테이블의 role을 ADMIN으로 설정한 계정으로 로그인해요. 관리자 계정을 자동 생성하지 않아요.
 

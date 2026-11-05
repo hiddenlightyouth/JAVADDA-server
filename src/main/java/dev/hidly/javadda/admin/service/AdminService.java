@@ -3,6 +3,7 @@ package dev.hidly.javadda.admin.service;
 import dev.hidly.javadda.admin.data.dto.AdminDtos.*;
 import dev.hidly.javadda.admin.data.repository.AdminRepository;
 import dev.hidly.javadda.ai.data.entity.AiCall;
+import dev.hidly.javadda.ai.service.AiPricing;
 import dev.hidly.javadda.common.response.*;
 import dev.hidly.javadda.common.security.JwtTokenProvider;
 import dev.hidly.javadda.common.security.SessionStore;
@@ -16,7 +17,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.net.URI;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.data.domain.PageRequest;
@@ -31,6 +37,7 @@ public class AdminService {
     private final JwtTokenProvider tokens;
     private final LoginHistoryRepository logins;
     private final CrawlSourceRepository sources;
+    private final AiPricing pricing;
 
     public GlobalResponse<Overview> overview() {
         return GlobalResponse.ok(new Overview(count("User"), repository.count("select count(u) from User u where u.role = dev.hidly.javadda.user.data.enums.UserRole.ADMIN"),
@@ -111,8 +118,71 @@ public class AdminService {
         log.info("[updateCompany] 관리자 기업 수정: actor={}, company={}", actor, id);
         return GlobalResponse.ok();
     }
-    public GlobalResponse<SliceResponseDto<AiCall>> aiCalls(boolean failed, int page, int size) {
-        return GlobalResponse.ok(repository.page("select a from AiCall a" + (failed ? " where a.success = false" : "") + " order by a.createdAt desc, a.id desc", AiCall.class, Map.of(), page, size, a -> a));
+    public GlobalResponse<SliceResponseDto<AiCallRow>> aiCalls(boolean failed, int page, int size) {
+        return GlobalResponse.ok(repository.page("select a from AiCall a" + (failed ? " where a.success = false" : "") + " order by a.createdAt desc, a.id desc", AiCall.class, Map.of(), page, size,
+                a -> new AiCallRow(a.getId(), a.getProvider().name(), a.getModel(), a.getPurpose(), a.getInputTokens(), a.getOutputTokens(),
+                        a.getLatencyMs(), a.isSuccess(), a.getError(), a.getCreatedAt(), pricing.cost(a.getModel(), a.getInputTokens(), a.getOutputTokens()))));
+    }
+
+    /** 기간 안의 AI 호출을 날짜, 모델, 용도로 묶어요. 비용은 설정한 단가로 어림한 달러예요. days는 1부터 365까지, 0이면 전체예요. */
+    public GlobalResponse<AiUsage> aiUsage(int days) {
+        if (days < 0 || days > 365) throw new InvalidParameterException();
+        LocalDate today = LocalDate.now();
+        LocalDate from = days == 0 ? null : today.minusDays(days - 1L);
+        List<Object[]> rows = repository.rows("select year(a.createdAt), month(a.createdAt), day(a.createdAt), a.model, a.purpose, count(a), "
+                + "sum(case when a.success = true then 0 else 1 end), sum(a.inputTokens), sum(a.outputTokens), sum(a.latencyMs) from AiCall a "
+                + "where a.createdAt >= :from group by year(a.createdAt), month(a.createdAt), day(a.createdAt), a.model, a.purpose",
+                Map.of("from", (from == null ? LocalDate.of(2000, 1, 1) : from).atStartOfDay()));
+        Tally total = new Tally();
+        Map<LocalDate, Tally> daily = new HashMap<>();
+        Map<String, Tally> models = new HashMap<>();
+        Map<String, Tally> purposes = new HashMap<>();
+        for (Object[] r : rows) {
+            LocalDate date = LocalDate.of(num(r[0]).intValue(), num(r[1]).intValue(), num(r[2]).intValue());
+            String model = (String) r[3];
+            long calls = num(r[5]).longValue(), failures = num(r[6]).longValue(), in = num(r[7]).longValue(), out = num(r[8]).longValue(), latency = num(r[9]).longValue();
+            Double cost = pricing.cost(model, in, out);
+            for (Tally t : List.of(total, daily.computeIfAbsent(date, d -> new Tally()), models.computeIfAbsent(model, m -> new Tally()), purposes.computeIfAbsent((String) r[4], p -> new Tally())))
+                t.add(calls, failures, in, out, cost, latency);
+        }
+        LocalDate first = from != null ? from : daily.keySet().stream().min(Comparator.naturalOrder()).orElse(today);
+        List<AiDay> dayList = new ArrayList<>();
+        for (LocalDate d = first; !d.isAfter(today); d = d.plusDays(1)) {
+            Tally t = daily.getOrDefault(d, new Tally());
+            dayList.add(new AiDay(d, t.calls, t.failures, t.in, t.out, t.cost));
+        }
+        AiTotals previous = null;
+        if (from != null) {
+            Tally before = new Tally();
+            for (Object[] r : repository.rows("select a.model, count(a), sum(case when a.success = true then 0 else 1 end), sum(a.inputTokens), sum(a.outputTokens), sum(a.latencyMs) "
+                    + "from AiCall a where a.createdAt >= :from and a.createdAt < :to group by a.model",
+                    Map.of("from", from.minusDays(days).atStartOfDay(), "to", from.atStartOfDay()))) {
+                long in = num(r[3]).longValue(), out = num(r[4]).longValue();
+                before.add(num(r[1]).longValue(), num(r[2]).longValue(), in, out, pricing.cost((String) r[0], in, out), num(r[5]).longValue());
+            }
+            previous = before.totals();
+        }
+        return GlobalResponse.ok(new AiUsage(days, first, today, pricing.krwPerUsd(), total.totals(), previous, dayList,
+                groups(models, true), groups(purposes, false)));
+    }
+    private List<AiGroup> groups(Map<String, Tally> tallies, boolean model) {
+        return tallies.entrySet().stream()
+                .sorted(Comparator.comparingDouble((Map.Entry<String, Tally> e) -> -e.getValue().cost).thenComparingLong(e -> -e.getValue().calls))
+                .map(e -> {
+                    var price = model ? pricing.of(e.getKey()).orElse(null) : null;
+                    return new AiGroup(e.getKey(), price == null ? e.getKey() : price.label(), price == null ? null : price.provider(),
+                            e.getValue().totals(), price == null ? null : price.input(), price == null ? null : price.output());
+                }).toList();
+    }
+    private static Number num(Object value) { return value == null ? 0 : (Number) value; }
+    private static final class Tally {
+        long calls, failures, in, out, unpriced, latency;
+        double cost;
+        void add(long calls, long failures, long in, long out, Double cost, long latency) {
+            this.calls += calls; this.failures += failures; this.in += in; this.out += out; this.latency += latency;
+            if (cost == null) unpriced += calls; else this.cost += cost;
+        }
+        AiTotals totals() { return new AiTotals(calls, failures, in, out, cost, unpriced, latency); }
     }
     @Transactional
     public GlobalResponse<Void> enableSource(String actor, Long id, boolean enabled) {

@@ -10,9 +10,10 @@ import java.util.List;
  *
  * @param effort   모델이 얼마나 오래 생각할지(low, medium, high). 낮을수록 빨라요. 비우면 모델의 기본값이에요.
  * @param prefetch 리포트를 다 만들면 서류 검증 세 가지와 예상 질문을 뒤에서 미리 만들어 둘지
+ * @param krwPerUsd 관리자 화면에서 AI 비용을 원으로 어림할 때 쓰는 환율
  */
 @ConfigurationProperties(prefix = "ai")
-public record AiProperties(String defaultModel, int timeoutSeconds, String effort, boolean prefetch, Provider openai, Provider claude) {
+public record AiProperties(String defaultModel, int timeoutSeconds, String effort, boolean prefetch, Double krwPerUsd, Provider openai, Provider claude) {
 
     public record Provider(String apiKey, String baseUrl, List<Model> models) {
         public boolean enabled() {
@@ -24,6 +25,10 @@ public record AiProperties(String defaultModel, int timeoutSeconds, String effor
         }
     }
 
-    public record Model(String id, String label) {
+    /**
+     * @param inputPrice  입력 토큰 100만 개의 값(달러). 비우면 비용을 계산하지 않아요.
+     * @param outputPrice 출력 토큰 100만 개의 값(달러)
+     */
+    public record Model(String id, String label, Double inputPrice, Double outputPrice) {
     }
 }

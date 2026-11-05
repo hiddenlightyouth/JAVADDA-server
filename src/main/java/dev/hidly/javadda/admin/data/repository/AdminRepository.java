@@ -15,6 +15,11 @@ import java.util.function.Function;
 public class AdminRepository {
     private final EntityManager em;
     public long count(String jpql) { return em.createQuery(jpql, Long.class).getSingleResult(); }
+    public List<Object[]> rows(String jpql, Map<String, Object> params) {
+        var query = em.createQuery(jpql, Object[].class);
+        params.forEach(query::setParameter);
+        return query.getResultList();
+    }
     public <E> E find(Class<E> type, Object id) { return em.find(type, id); }
     public <E, T> SliceResponseDto<T> page(String jpql, Class<E> type, Map<String, Object> params,
                                            int page, int size, Function<E, T> mapper) {
