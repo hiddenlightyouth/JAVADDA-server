@@ -25,6 +25,11 @@ public class RedisService {
         values.set(key, data, duration);
     }
 
+    /** 키가 없을 때만 써요. 썼으면 true예요. 여러 서버가 한 일을 하나만 하게 할 때 써요. */
+    public boolean setIfAbsent(String key, String data, Duration duration) {
+        return Boolean.TRUE.equals(values.setIfAbsent(key, data, duration));
+    }
+
     public Object getValues(String key) {
         return values.get(key);
     }

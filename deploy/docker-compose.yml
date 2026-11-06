@@ -12,11 +12,34 @@ services:
       REDIS_PORT: 6379
     ports:
       - "8080:8080"
+    mem_limit: 4g
     depends_on:
       mariadb:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  # 같은 이미지의 batch.jar예요. 웹 서버 없이 모으기와 새벽 정리를 하고, 관리자의 모으기 요청은 Redis로 받아요.
+  batch:
+    image: ${IMAGE:?deploy.sh가 이미지를 정해요}
+    command: ["batch.jar"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    mem_limit: 2g
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      # 처음 띄울 때 API가 시드(모으는 곳 목록)를 넣은 뒤에 모아요.
+      app:
+        condition: service_started
 
   mariadb:
     image: mariadb:11

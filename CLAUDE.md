@@ -28,21 +28,23 @@
 - Jackson 3 (`tools.jackson`). 어노테이션은 그대로 `com.fasterxml.jackson.annotation`이에요.
 - PDFBox 3 (PDF에서 글자 꺼내기)
 - AI: OpenAI Responses API(`/v1/responses`, Structured Outputs)와 Claude Messages API(`/v1/messages`, `output_config.format`)를 JDK HttpClient로 바로 불러요. SDK나 Spring AI는 쓰지 않아요
-- 스케줄링: `@Scheduled`(모으기), `@Async`(리포트 계산)
+- 스케줄링: `@Scheduled`(배치 앱의 모으기와 새벽 정리), `@Async`(API의 리포트 계산)
 - springdoc-openapi (Swagger UI: `/swagger-ui.html`)
 - Lombok
-- Gradle 멀티 모듈(javadda-common, javadda-domain, javadda-infra, javadda-api)
+- Gradle 멀티 모듈(javadda-common, javadda-domain, javadda-infra, javadda-core, javadda-api, javadda-batch). 실행 앱은 API와 배치 둘이에요
 
 ## 프로젝트 구조
 
-Gradle 멀티 모듈이에요. Lofy(whoisloafing-server)와 같이 계층 기준으로 네 모듈로 나눠요. 루트에는 공통 빌드 설정만 있어요.
+Gradle 멀티 모듈이에요. Lofy(whoisloafing-server)처럼 계층 기준으로 나누고, 실행 앱을 API와 배치 둘로 나눠요. 루트에는 공통 빌드 설정만 있어요.
 
 ```
 JAVADDA (루트)
   javadda-common   어디서나 쓰는 순수 공통 코드. 다른 모듈을 몰라요
   javadda-domain   엔티티, 리포지토리, 도메인 예외, JSON 컬럼 값과 변환기
   javadda-infra    외부 연동(Redis, OpenAI와 Claude 호출, 모으기용 HTTP)
-  javadda-api      실행되는 Spring Boot 앱(컨트롤러, 서비스, 요청과 응답 DTO, 보안, 설정 파일, 시험)
+  javadda-core     API와 배치가 함께 쓰는 서비스(AI 호출과 기록, 진행률, 스킬 사전, 모으기 요청 신호)와 함께 쓰는 설정(javadda-core.yml), AI 프롬프트
+  javadda-api      실행되는 웹 앱(컨트롤러, 서비스, 요청과 응답 DTO, 보안, 시드, 시험)
+  javadda-batch    실행되는 배치 앱. 웹 서버 없이 공고, 기술 블로그, 공모전을 모으고 새벽 정리를 해요
 ```
 
 | 모듈 | 의존하는 모듈 | 들어 있는 패키지 |
@@ -50,15 +52,19 @@ JAVADDA (루트)
 | `javadda-common` | 없음 | `common.response`(GlobalResponse, ErrorCode, GlobalException, ApiEnum 등), `common.text`(Josa, PiiMasker, ResultPattern, SeededRandom), `ai.data.enums`(AiProvider) |
 | `javadda-domain` | common | `도메인.data.entity`, `enums`, `exception`, `repository`, `converter`, `model`, `common.jpa`(JsonConverter, StringListConverter) |
 | `javadda-infra` | common | `infra.redis`(RedisService), `infra.ai`(AiClient, OpenAiClient, ClaudeClient, AiHttp, AiProperties 등), `infra.crawl`(CrawlHttp, CrawlException) |
-| `javadda-api` | common, domain, infra | 그 밖의 모든 것. `common.security`, `common.web`(GlobalExceptionHandler 포함), `common.seed`, `도메인.controller`, `service`, `data.dto` |
+| `javadda-core` | common, domain, infra | `ai.service`(AiService, AiCallRecorder, AiPricing), `ai.data.dto`, `progress.service`, `progress.data.dto`, `skill.service`(SkillService, SkillDictionary), `skill.data.dto`, `crawl.signal`(CrawlSignal, CrawlTarget) |
+| `javadda-api` | core(와 그 아래 모두) | 그 밖의 모든 것. `common.security`, `common.web`(GlobalExceptionHandler 포함), `common.seed`, `도메인.controller`, `service`, `data.dto`, `crawl.admin`(관리자의 모으기 버튼) |
+| `javadda-batch` | core(와 그 아래 모두) | `batch`(JavaddaBatchApplication), `batch.cleanup`(AiCallContentCleaner, ApiRequestLogCleaner), `crawl.service`와 `crawl.service.source`(모으기), `crawl.store`(모으기가 쓰는 PostingStore, CompanyStore, BlogStore, ContestStore), `contest.crawl`과 `contest.crawl.source`(공모전) |
 
 - `javadda-domain`과 `javadda-infra`는 서로 몰라요. 둘 다 알아야 하는 값(AiProvider)은 common에 둬요. infra는 엔티티나 리포지토리를 받지 않고 자기 값(문자열, record)으로만 주고받아요.
 - 엔티티가 JSON 컬럼으로 통째로 들고 있는 값(리포트의 갭, 이력서의 역량과 프로젝트, 질문 묶음, 피드백 등)은 domain의 `도메인.data.model`에 둬요. 이름은 예전 그대로 `...Dto`예요. 응답에만 쓰는 DTO는 api의 `도메인.data.dto`에 둬요.
-- 패키지 하나는 한 모듈에만 둬요. 모든 모듈이 `dev.hidly.javadda` 아래라서 api의 `@SpringBootApplication`이 다른 모듈의 컴포넌트, 엔티티, 리포지토리를 그대로 찾아요.
+- 패키지 하나는 한 모듈에만 둬요. 모든 모듈이 `dev.hidly.javadda` 아래라서 api의 `@SpringBootApplication`이 다른 모듈의 컴포넌트, 엔티티, 리포지토리를 그대로 찾아요. 배치 앱은 `dev.hidly.javadda.batch`에 있어서 `scanBasePackages`, `@EntityScan`, `@EnableJpaRepositories`로 `dev.hidly.javadda` 전체를 찾아요.
+- api와 batch는 서로 몰라요. 둘이 함께 쓰는 서비스는 core에 둬요. 배치는 API의 서비스(GlobalResponse, 로그인, 이력서에 묶여 있어요) 대신 `crawl.store`에서 리포지토리를 바로 써요. 시드 로더와 함께 "다른 도메인은 서비스를 거쳐요" 규칙의 예외예요.
 - 모든 모듈은 `-parameters`로 컴파일해요(루트 `build.gradle`). 빠지면 리포지토리의 `:이름` 쿼리 파라미터를 못 읽어 500이 나요.
-- 실행 jar는 `javadda-api`에서만 나와요(`javadda-api/build/libs/javadda-server.jar`). `bootRun`과 시험은 레포 루트에서 돌아서 루트의 `.env`를 읽어요.
+- 실행 jar는 `javadda-api/build/libs/javadda-server.jar`와 `javadda-batch/build/libs/javadda-batch.jar` 둘이에요. `bootRun`과 시험은 레포 루트에서 돌아서 루트의 `.env`를 읽어요.
+- 설정: 두 앱이 함께 쓰는 값(DB, Redis, JPA, AI 모델과 단가, local과 prod 프로필별 접속)은 core의 `javadda-core.yml`에 두고, 두 앱의 `application.yml`이 `spring.config.import`로 읽어요. 모으기 설정(`crawl`, `work24`, `alio`)은 배치에만, 로그인과 시드와 GitHub 설정은 API에만 있어요.
 - 새 도메인은 엔티티, 리포지토리, 예외를 domain에, 컨트롤러, 서비스, DTO를 api에 둬요. 새 외부 API 클라이언트는 도메인 값을 모르게 만들 수 있으면 infra에 둬요.
-- 모으기(`@Scheduled`)는 아직 api 안에서 돌아요. 따로 띄우려면 domain과 infra를 쓰는 `javadda-batch` 실행 모듈을 더하면 돼요.
+- 정해진 시각에 도는 일(`@Scheduled`)은 모두 배치에 둬요. API에는 `@EnableScheduling`이 없어요.
 
 도메인마다 `controller`, `service`, `data`(`dto`, `entity`, `enums`, `exception`, `repository`, `converter`, `model`)로 나눠요. `product` 도메인이 이 틀의 보기예요. 아래는 모듈을 합쳐 본 패키지예요.
 
@@ -96,8 +102,12 @@ src/main/java/dev/hidly/javadda/
   blog/            기업 기술 블로그 요약(BlogDigest)과 글(BlogPost)
   contest/         공모전(Contest), 사이트마다 목록 읽기(service/source의 LinkareerSource, CampuspickSource, WevitySource, ThinkgoodSource), 모으기(ContestCrawler), 분야 모으기(ContestCategory)
   product/         구조 보기용 예제 도메인이에요. 서비스 기능이 아니에요
+javadda-core/src/main/resources/
+  javadda-core.yml         API와 배치가 함께 쓰는 설정(DB, Redis, JPA, AI)
+javadda-batch/src/main/resources/
+  application.yml          배치 설정(웹 서버 없음, 모으기, 고용24, 공공기관)
 javadda-api/src/main/resources/
-  application.yml          공통 설정(업로드 10MB, 시드, GitHub 토큰, JWT 만료)
+  application.yml          API 설정(업로드 10MB, 시드, GitHub 토큰, JWT 만료)
   application-local.yml    로컬(ddl-auto update, SQL 로그)
   application-prod.yml     운영(ddl-auto validate, 값은 모두 환경 변수)
   seed/                    companies, skills, courses, postings, blogs, crawl-sources JSON. 앞의 다섯은 프론트엔드 목 자료에서 옮겼어요
@@ -225,7 +235,7 @@ CREATE TABLE login_history (
 
 | 메서드와 주소 | 하는 일 |
 | --- | --- |
-| `POST /admin/crawl?target=all` | 공고와 블로그, 공모전을 바로 모아요(202). target은 all, postings, blogs, contests. 이미 돌고 있으면 409(C4093) |
+| `POST /admin/crawl?target=all` | 공고와 블로그, 공모전을 바로 모아요(202). 배치 앱이 몇 초 안에 시작해요. target은 all, postings, blogs, contests. 이미 돌고 있거나 배치가 아직 집어 가지 않은 요청이 있으면 409(C4093) |
 | `GET /admin/crawl/sources` | 모으는 곳과 마지막 결과(때, 더한 수, 오류) |
 
 AI를 쓰는 요청(`POST /resumes`, `POST /resumes/link`, `POST /resumes/github`, `POST /resumes/{id}/projects`, `POST /resumes/{id}/projects/{project}/revise`, `POST .../portfolio`, `POST .../portfolio/{section}/revise`, `POST /reports`, `POST /reports/{id}/rerun`, `GET /reports/{id}/reviews/{docType}`, `GET /reports/{id}/questions`, `POST .../answers`, `POST /labs/interview/answers`)은 `X-AI-Model` 헤더로 모델을 골라요. 없으면 기본 모델이고, `/config`의 `ai.models`에 없는 값이면 400(C4004)이에요. `/config`의 `ai`는 `{ defaultModel, models: [{ id, provider, label }] }`이고, 키가 없는 공급자의 모델은 빠져요.
@@ -268,7 +278,7 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 
 ## 공고와 기술 블로그 모으기
 
-- `CrawlService`가 `crawl.cron`(기본 매일 새벽 4시, 한국 시각)에 돌고, 관리자는 `POST /admin/crawl`로 바로 돌려요. 서버를 띄울 때도 시드를 넣은 뒤 한 번 모아요(`crawl.on-startup`). 한 번에 하나만 돌고, 한 곳이 실패해도 나머지는 계속해요. 결과는 `crawl_source`의 lastRunAt, lastAdded, lastError에 남아요.
+- 모으기는 배치 앱(`javadda-batch`)에서만 돌아요. `CrawlService`가 `crawl.cron`(기본 매일 새벽 4시, 한국 시각)에 돌고, 배치를 띄울 때도 한 번 모아요(`crawl.on-startup`). 관리자가 `POST /admin/crawl`을 누르면 API가 Redis `crawl:request`에 요청을 남기고(10분 동안), 배치가 `crawl.poll-ms`(기본 5초)마다 읽어 지우고 돌려요(`CrawlSignal`). 배치는 도는 동안 `crawl:running`을 2분짜리로 잡고 30초마다 늘려서, 배치가 죽으면 잠시 뒤 저절로 풀려요. API의 `GET /admin/crawl/status`는 둘 중 하나라도 있으면 running이에요. 배치가 꺼져 있으면 요청은 10분 뒤 사라져요. 한 번에 하나만 돌고, 한 곳이 실패해도 나머지는 계속해요. 결과는 `crawl_source`의 lastRunAt, lastAdded, lastError에 남아요.
 - 모으는 곳(`crawl_source`, 시드는 `seed/crawl-sources.json`)
   - 공고: 토스(채용 API), 카카오(채용 API), 네이버(목록 API), 우아한형제들(채용 API), 쿠팡과 당근(Greenhouse 보드), 라인(채용 사이트 page-data, LINE Plus), 무신사와 직방(그리팅 채용 페이지의 __NEXT_DATA__). 직군으로 거르지 않고 모든 공고를 읽어요
   - 블로그: 토스, 카카오, 네이버 D2, 우아한형제들, 쿠팡, 라인(LY), 당근, 무신사, 직방, 원티드의 RSS나 Atom 피드
@@ -280,9 +290,9 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
 - 블로그 흐름(`BlogCrawler`): 피드에서 처음 보는 글만 블로그마다 `crawl.max-new-posts-per-blog`(기본 5)개까지 AI가 요약하고 주제(14개 중 셋까지)와 기술을 붙여요. 새 글이 있으면 최근 글 15개로 요즘 고민 분석(headline, analysis, concerns, interview)을 다시 써요. AI가 없으면 본문 앞 두 문장과 낱말로 어림한 주제, 스킬 사전의 기술을 넣고 분석은 그대로 둬요. 글 아이디는 `post-` + 원문 주소 해시예요.
 - 블로그 총정리(`BlogOutlookWriter`, 프롬프트 `blog-outlook`): 블로그를 모은 뒤(ALL, BLOGS, 모으지 않고 띄울 때의 COMPANIES) 새 글이 있었거나, 총정리가 없거나, 7일이 지났으면 다시 써요. 최근 넉 달 모든 기업의 글 60개까지, 주제마다 쓴 기업 수와 글 수와 늘고 있는지(최근 두 달이 그 전 두 달보다 많고 둘 이상), 열린 공고가 많이 적은 역량 25개와 공고 수를 보내고, 요즘 고민 한 문장, 흐름과 채용 예측 한 문단, 주제 셋(고민, 준비), 역량 여섯에서 여덟(까닭)을 받아요. 주제의 기업과 늘고 있는지, 역량의 공고 수는 서버가 센 값을 붙이고, 역량은 스킬 사전 표기로 맞춰요. `blog_outlook`에 줄 하나(id 1)로 덮어써요. AI가 없거나 답하지 않으면 그대로 둬요.
 - 안전: https만, 정해 둔 도메인(`CrawlHttp.ALLOWED_HOSTS`)과 하위 도메인으로만 요청하고, 리다이렉트한 곳도 다시 확인해요. 피드는 DOCTYPE과 외부 엔티티를 막고 읽어요(XXE). 같은 사이트에는 `crawl.request-delay-ms`(기본 500ms) 간격으로 요청해요.
-- 고용24(`Work24Source`, `PostingCrawler.crawlBoard`): 여러 기업의 공고가 모인 출처예요. `WORK24_API_KEY`가 있어야 돌고, 없으면 `lastError`에 남기고 넘어가요. 일반 채용정보(210L01)는 기업회원 키만 받아요. 개인회원 키면 고용24가 "개인회원은 사용할 수 없는" 오류를 돌려주고, 그때 공채속보(210L21, 상세 210D21)를 읽어요. 키를 바꾸면 저절로 일반 채용정보로 넘어가요. 공채속보는 중견기업과 공공기관 공고 400건 안쪽이 전부 오고, 직무와 상관없이 상세를 읽어 정리해요. 일반 채용정보는 낱말(`WORK24_KEYWORDS`, 비우면 낱말 없이 전체)마다 최신 공고를 100개씩 `WORK24_PAGES`쪽 읽어 합치고, 최소 경력이 3년을 넘는 공고는 AI에 보내기 전에 버려요. 처음 보는 공고를 한 번에 `WORK24_MAX_POSTINGS`(기본 100)개까지 AI로 정리해요. 본문 API는 응답 글자만 통째로 읽고, 실패하면 목록 내용으로 정리해요. 기업은 공고를 올릴 때 `CompanyService.ensureBoardCompany`가 만들어요. 업종은 고용24가 보내는 값이고(비면 기업), 공공기관이나 공기업으로 온 국립대 병원과 대학(이름에 병원, 의료원, 대학교, 학교법인)은 병원, 대학으로 바꿔 저장해요(`boardIndustry`). 나누기 전에 저장한 기업은 서버를 켤 때 한 번 고쳐요(`relabelInstitutions`). 아이디는 사업자등록번호를 드러내지 않게 해시(`w24-...`)로 만들고, 순서는 `Company.BOARD_ORDER`(1000)라 응답의 `featured`가 false예요. 프론트엔드는 이 기업을 기업 버튼 줄에 보여주지 않아요. 고용24 공고의 `source`는 worknet이에요. 목록을 다 읽지 않아서 목록에 없다고 닫지 않고, 마감이 지났거나 마감일 없이 `WORK24_MAX_OPEN_DAYS`(기본 60일)가 지나면 닫아요(`closeExpiredBoardPostings`). 인증키가 URL에 들어가서 `CrawlHttp.masked`로 오류 기록과 로그에서 가려요.
+- 고용24(`Work24Source`, `PostingCrawler.crawlBoard`): 여러 기업의 공고가 모인 출처예요. `WORK24_API_KEY`가 있어야 돌고, 없으면 `lastError`에 남기고 넘어가요. 일반 채용정보(210L01)는 기업회원 키만 받아요. 개인회원 키면 고용24가 "개인회원은 사용할 수 없는" 오류를 돌려주고, 그때 공채속보(210L21, 상세 210D21)를 읽어요. 키를 바꾸면 저절로 일반 채용정보로 넘어가요. 공채속보는 중견기업과 공공기관 공고 400건 안쪽이 전부 오고, 직무와 상관없이 상세를 읽어 정리해요. 일반 채용정보는 낱말(`WORK24_KEYWORDS`, 비우면 낱말 없이 전체)마다 최신 공고를 100개씩 `WORK24_PAGES`쪽 읽어 합치고, 최소 경력이 3년을 넘는 공고는 AI에 보내기 전에 버려요. 처음 보는 공고를 한 번에 `WORK24_MAX_POSTINGS`(기본 100)개까지 AI로 정리해요. 본문 API는 응답 글자만 통째로 읽고, 실패하면 목록 내용으로 정리해요. 기업은 공고를 올릴 때 `CompanyStore.ensureBoardCompany`가 만들어요. 업종은 고용24가 보내는 값이고(비면 기업), 공공기관이나 공기업으로 온 국립대 병원과 대학(이름에 병원, 의료원, 대학교, 학교법인)은 병원, 대학으로 바꿔 저장해요(`boardIndustry`). 나누기 전에 저장한 기업은 배치를 켤 때 한 번 고쳐요(`CompanyStore.relabelInstitutions`). 아이디는 사업자등록번호를 드러내지 않게 해시(`w24-...`)로 만들고, 순서는 `Company.BOARD_ORDER`(1000)라 응답의 `featured`가 false예요. 프론트엔드는 이 기업을 기업 버튼 줄에 보여주지 않아요. 고용24 공고의 `source`는 worknet이에요. 목록을 다 읽지 않아서 목록에 없다고 닫지 않고, 마감이 지났거나 마감일 없이 `WORK24_MAX_OPEN_DAYS`(기본 60일)가 지나면 닫아요(`closeExpiredBoardPostings`). 인증키가 URL에 들어가서 `CrawlHttp.masked`로 오류 기록과 로그에서 가려요.
 - 공공기관(`AlioSource`): 재정경제부 공공기관 채용정보 조회서비스(청년 일자리 올인원, `opendata.alio.go.kr/new/v1/recruit`)예요. `ALIO_API_KEY`가 있어야 돌아요. 공공데이터포털의 조회서비스(`apis.data.go.kr/1051000/recruitment`, 키는 `DATA_GO_KR_API_KEY`)는 같은 자료를 GET으로 줘서, 공고를 섞지 않고 올인원이 실패할 때만 불러요. 두 곳의 키는 서로 바꿔 쓸 수 없어요. 안내에 적힌 `/v1/...` 주소는 첫 화면으로 돌려보내서 `/new/v1/...`을 불러요. 조건은 주소에 담고 POST로 부르며, `Content-Type: application/json`이 없으면 406이에요(`CrawlHttp.postJson`). 진행 중인 공고를 직무와 상관없이 다 읽어요. 공고의 `source`는 public이고, 나머지 흐름은 고용24와 같아요. 공공기관은 공채속보에도 있어서, 기업은 이름으로 가려내고 같은 기관에 같은 제목의 열린 공고가 있으면 AI 없이 건너뛰어요.
-- 기업 분류(`Company.category`, `CompanyClassifier`): service, saas, commerce, finance, ai, it-service, manufacturing, public, other 중 하나예요. 응답의 `category`로 나가고, 프론트엔드는 공고 탐색과 마감 달력에서 기업 대신 이 분류로 골라요. 시드 기업 12곳은 시드에 적혀 있어요. 나머지는 모으기가 끝날 때 한 번에 50곳까지 정해요. 업종이 공공기관이면 public, 이름이 금융사면 finance로 AI 없이 정하고, 나머지는 열린 공고를 읽어 AI에 물어요(`ai/prompts/company.md`). AI가 없으면 비워 두고 다음에 다시 정해요. 서버를 띄울 때 모으기를 꺼 뒀어도 분류는 돌아요(`Target.COMPANIES`). 틀린 분류는 DB의 값을 고치면 다시 바뀌지 않아요.
+- 기업 분류(`Company.category`, `CompanyClassifier`): service, saas, commerce, finance, ai, it-service, manufacturing, public, other 중 하나예요. 응답의 `category`로 나가고, 프론트엔드는 공고 탐색과 마감 달력에서 기업 대신 이 분류로 골라요. 시드 기업 12곳은 시드에 적혀 있어요. 나머지는 모으기가 끝날 때 한 번에 50곳까지 정해요. 업종이 공공기관이면 public, 이름이 금융사면 finance로 AI 없이 정하고, 나머지는 열린 공고를 읽어 AI에 물어요(`ai/prompts/company.md`). AI가 없으면 비워 두고 다음에 다시 정해요. 배치를 띄울 때 모으기를 꺼 뒀어도 분류는 돌아요(`CrawlTarget.COMPANIES`). 틀린 분류는 DB의 값을 고치면 다시 바뀌지 않아요.
 - 공모전(`ContestCrawler`): 모으기가 ALL이나 CONTESTS일 때(모으지 않고 띄울 때의 COMPANIES는 공모전이 하나도 없을 때만) 네 사이트의 목록만 읽어요. 상세 페이지는 읽지 않고 AI도 쓰지 않아요. 한 사이트가 실패해도 나머지는 저장해요. 같은 사이트의 다음 쪽은 `crawl.request-delay-ms` 뒤에 불러요.
   - 링커리어: 화면이 쓰는 GraphQL(`api.linkareer.com/graphql`, `activities`, activityTypeID 3, status OPEN)을 50개씩 20쪽까지. 날짜는 밀리초예요.
   - 캠퍼스픽: 목록 API(`api2.campuspick.com/find/activity/list`, 폼 POST, target 1, sort deadline)를 50개씩 읽고, 마감한 것만 남은 쪽에서 멈춰요. 분야는 번호(101 기획/아이디어부터 109 기타)라 `CampuspickSource.CATEGORIES`로 이름으로 바꿔요.
@@ -421,7 +431,7 @@ ALTER TABLE resume ADD COLUMN projects LONGTEXT NULL;
 | `AI_EFFORT` (선택) | 모델이 생각하는 양(low, medium, high). 기본 low. 비우면 모델 기본값 |
 | `AI_PREFETCH` (선택) | 리포트를 만든 뒤 서류 검증과 예상 질문을 미리 만들지. 기본 true |
 | `AI_TIMEOUT_SECONDS` (선택) | AI 호출(스트림 전체) 시간 제한. 기본 180 |
-| `CRAWL_ENABLED`, `CRAWL_CRON`, `CRAWL_ON_STARTUP` (선택) | 모으기 켜기(기본 true), 시각(기본 `0 0 4 * * *`), 띄울 때 한 번 모으기(기본 true, 시험에서는 꺼요) |
+| `CRAWL_ENABLED`, `CRAWL_CRON`, `CRAWL_ON_STARTUP`, `CRAWL_POLL_MS` (선택, 배치) | 모으기 켜기(기본 true), 시각(기본 `0 0 4 * * *`), 배치를 띄울 때 한 번 모으기(기본 true, 시험에서는 꺼요), 관리자 요청을 읽는 간격(기본 5000ms) |
 | `WORK24_API_KEY` (선택) | 고용24 채용정보 Open API 인증키. 없으면 고용24 공고를 모으지 않아요 |
 | `ALIO_API_KEY` (선택) | 청년 일자리 올인원(opendata.alio.go.kr)의 공공기관 채용정보 인증키. 없으면 공공기관 공고를 모으지 않아요 |
 | `DATA_GO_KR_API_KEY` (선택) | 공공데이터포털의 공공기관 채용정보 조회서비스 키. 올인원과 같은 자료라 공고는 늘지 않고, 올인원이 실패하거나 키가 없을 때 대신 불러요 |
@@ -431,9 +441,10 @@ ALTER TABLE resume ADD COLUMN projects LONGTEXT NULL;
 ## 실행
 
 ```
-./gradlew bootRun          # 로컬 프로필, MariaDB(localhost:3306/JAVADDA)와 Redis(localhost:6379)가 떠 있어야 해요
-./gradlew build            # 테스트까지
-./gradlew bootJar          # javadda-api/build/libs/javadda-server.jar
+./gradlew :javadda-api:bootRun     # API. 로컬 프로필, MariaDB(localhost:3306/JAVADDA)와 Redis(localhost:6379)가 떠 있어야 해요
+./gradlew :javadda-batch:bootRun   # 배치. 띄우자마자 모으지 않으려면 CRAWL_ON_STARTUP=false
+./gradlew build                    # 모든 모듈 시험까지
+./gradlew bootJar                  # javadda-api/build/libs/javadda-server.jar, javadda-batch/build/libs/javadda-batch.jar
 ```
 
 Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
@@ -442,10 +453,11 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 
 `.github/workflows/ci-cd.yml`이에요. PR은 시험만, main에 푸시하면 배포까지 해요.
 
-- build: MariaDB와 Redis 서비스 컨테이너를 띄우고 모으기를 끈 채 `./gradlew build`로 모든 모듈을 시험하고 jar를 만들어요. 실패하면 시험 결과를 `test-reports`로 7일 올려 둬요. 이미지는 CI가 만든 jar만 복사해서(Dockerfile에 RUN이 없어요) amd64와 arm64로 `ghcr.io/hiddenlightyouth/javadda-server:커밋`과 `latest`로 올려요.
+- build: MariaDB와 Redis 서비스 컨테이너를 띄우고 모으기를 끈 채 `./gradlew build`로 모든 모듈을 시험하고 jar를 만들어요. 실패하면 시험 결과를 `test-reports`로 7일 올려 둬요. 이미지는 CI가 만든 jar 둘(app.jar, batch.jar)만 복사해서(Dockerfile에 RUN이 없어요) amd64와 arm64로 `ghcr.io/hiddenlightyouth/javadda-server:커밋`과 `latest`로 올려요.
 - deploy: Secrets(`ORACLE_HOST`, `ORACLE_USER`, `ORACLE_SSH_KEY`)로 OCI 서버(arm64)에 붙어 `deploy/`의 세 파일을 보내고 `deploy.sh 이미지`를 돌려요. 실행할 때만 쓰는 GITHUB_TOKEN으로 ghcr에 로그인하고 끝나면 로그아웃해요.
-- 서버: `/opt/javadda`에 `.env`(값은 `deploy/env.example` 참고), `docker-compose.yml`(app, mariadb, redis), 지금 이미지(`image.env`)가 있어요. `deploy.sh`는 새 이미지로 바꾸고 `/api/v1/config`가 180초 안에 응답하지 않으면 직전 이미지로 되돌려요.
-- jar 경로나 이름을 바꾸면 `Dockerfile`과 `.dockerignore`를 같이 고쳐요. `.dockerignore`는 jar 하나만 열어 둬요.
+- 서버: `/opt/javadda`에 `.env`(값은 `deploy/env.example` 참고), `docker-compose.yml`, 지금 이미지(`image.env`)가 있어요. compose는 같은 이미지로 app(app.jar, 메모리 4g)과 batch(batch.jar, 2g)를 띄우고 mariadb, redis를 함께 둬요. 두 앱 모두 `.env`를 읽어요.
+- `deploy.sh`는 새 이미지로 바꾸고, `/api/v1/config`가 응답하고 배치가 시작 로그를 남기는지 180초 기다려요. 하나라도 안 되면 직전 이미지로 되돌려요. 직전 이미지에 batch.jar가 없으면(배치를 나누기 전 이미지) 배치는 멈춰 둬요.
+- jar 경로나 이름을 바꾸면 `Dockerfile`과 `.dockerignore`를 같이 고쳐요. `.dockerignore`는 jar 둘만 열어 둬요.
 
 ## 텍스트 작성 규칙
 

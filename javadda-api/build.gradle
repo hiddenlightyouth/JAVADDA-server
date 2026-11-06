@@ -6,6 +6,7 @@ dependencies {
     implementation project(':javadda-common')
     implementation project(':javadda-domain')
     implementation project(':javadda-infra')
+    implementation project(':javadda-core')
 
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'

@@ -1,3 +1,3 @@
 rootProject.name = 'JAVADDA'
 
-include 'javadda-common', 'javadda-domain', 'javadda-infra', 'javadda-api'
+include 'javadda-common', 'javadda-domain', 'javadda-infra', 'javadda-core', 'javadda-api', 'javadda-batch'

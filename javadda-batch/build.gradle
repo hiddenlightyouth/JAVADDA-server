@@ -1,0 +1,32 @@
+apply plugin: 'org.springframework.boot'
+
+description = '따로 도는 배치 앱(공고, 기술 블로그, 공모전 모으기와 새벽 정리 작업). 웹 서버 없이 떠요'
+
+dependencies {
+    implementation project(':javadda-core')
+
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-jackson'
+    runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+bootJar {
+    archiveFileName = 'javadda-batch.jar'
+}
+
+jar {
+    enabled = false
+}
+
+// 레포 루트의 .env를 읽도록 루트에서 띄워요.
+tasks.named('bootRun') {
+    workingDir = rootProject.projectDir
+}
+
+tasks.named('test') {
+    workingDir = rootProject.projectDir
+}

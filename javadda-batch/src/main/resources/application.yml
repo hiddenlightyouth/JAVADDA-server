@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: JAVADDA-batch
+  config:
+    # 비밀 값은 레포 루트의 .env에 적어요. 함께 쓰는 설정(DB, Redis, AI)은 javadda-core 모듈의 javadda-core.yml에 있어요.
+    import: optional:file:.env[.properties], classpath:javadda-core.yml
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  main:
+    web-application-type: none
+  task:
+    scheduling:
+      # 모으기 시각, 요청 읽기, 잠금 늘리기, 새벽 정리가 서로 기다리지 않게 해요. 모으기 자체는 task 실행기에서 돌아요.
+      pool:
+        size: 4
+
+crawl:
+  enabled: ${CRAWL_ENABLED:true}
+  cron: ${CRAWL_CRON:0 0 4 * * *}
+  on-startup: ${CRAWL_ON_STARTUP:true}
+  max-new-postings-per-source: ${CRAWL_MAX_POSTINGS:20}
+  max-new-posts-per-blog: ${CRAWL_MAX_POSTS:5}
+  request-delay-ms: ${CRAWL_DELAY_MS:500}
+  # 관리자가 API로 남긴 모으기 요청을 읽는 간격(ms)
+  poll-ms: ${CRAWL_POLL_MS:5000}
+
+alio:
+  api-key: ${ALIO_API_KEY:}
+  data-go-kr-api-key: ${DATA_GO_KR_API_KEY:}
+
+work24:
+  api-key: ${WORK24_API_KEY:}
+  keywords: ${WORK24_KEYWORDS:}
+  pages: ${WORK24_PAGES:3}
+  max-new-postings: ${WORK24_MAX_POSTINGS:100}
+  max-open-days: ${WORK24_MAX_OPEN_DAYS:60}
+
+logging:
+  level:
+    root: INFO
+    dev.hidly.javadda: INFO

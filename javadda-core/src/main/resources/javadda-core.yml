@@ -1,0 +1,85 @@
+# API와 배치가 함께 쓰는 설정이에요. 두 앱의 application.yml이 spring.config.import로 읽어요.
+spring:
+  datasource:
+    driver-class-name: org.mariadb.jdbc.Driver
+  jpa:
+    open-in-view: false
+    database-platform: org.hibernate.dialect.MariaDBDialect
+
+ai:
+  default-model: ${AI_DEFAULT_MODEL:gpt-6.1-sol}
+  timeout-seconds: ${AI_TIMEOUT_SECONDS:180}
+  effort: ${AI_EFFORT:low}
+  prefetch: ${AI_PREFETCH:true}
+  # 관리자 화면에서 AI 비용을 원으로 어림하는 환율. 모델의 input-price, output-price는 토큰 100만 개당 달러예요.
+  krw-per-usd: ${AI_KRW_PER_USD:1400}
+  # 관리자 화면에서 보려고 AI에 보낸 입력과 받은 답을 남기는 날 수. 서류 원문이 들어 있어요. 0이면 남기지 않아요.
+  log-retention-days: ${AI_LOG_RETENTION_DAYS:30}
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+    models:
+      - id: gpt-6.1-sol
+        label: GPT-6.1 Sol
+        input-price: 2
+        output-price: 10
+      - id: gpt-6-luna
+        label: GPT-6 Luna
+        input-price: 0.1
+        output-price: 0.5
+      - id: gpt-6-astra
+        label: GPT-6 Astra
+        input-price: 10
+        output-price: 50
+  claude:
+    api-key: ${ANTHROPIC_API_KEY:}
+    base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    models:
+      - id: claude-sonnet-5-5
+        label: Claude Sonnet 5.5
+        input-price: 2
+        output-price: 10
+      - id: claude-haiku-5-5
+        label: Claude Haiku 5.5
+        input-price: 0.1
+        output-price: 0.5
+      - id: claude-opus-5-5
+        label: Claude Opus 5.5
+        input-price: 4
+        output-price: 20
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:mariadb://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:JAVADDA}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: jdbc:mariadb://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate

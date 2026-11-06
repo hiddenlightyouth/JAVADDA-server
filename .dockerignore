@@ -1,3 +1,4 @@
 # jar만 이미지로 보내요. .env 같은 비밀 값이 빌드에 섞이지 않아요.
 *
 !javadda-api/build/libs/javadda-server.jar
+!javadda-batch/build/libs/javadda-batch.jar

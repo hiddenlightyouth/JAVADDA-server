@@ -1,0 +1,10 @@
+description = 'API와 배치가 함께 쓰는 서비스(AI 호출과 기록, 진행률, 스킬 사전, 모으기 요청 신호)와 공통 설정'
+
+dependencies {
+    api project(':javadda-common')
+    api project(':javadda-domain')
+    api project(':javadda-infra')
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation 'org.mockito:mockito-core'
+}
