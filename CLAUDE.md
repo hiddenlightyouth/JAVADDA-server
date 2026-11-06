@@ -470,8 +470,10 @@ Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 ## Git 작업 규칙
 
 - 요청받은 작업이 끝나면 승인을 기다리지 않고 바로 커밋과 푸시를 함께 진행해요.
-- 커밋 메시지는 "태그: 구현한 내용" 형식으로, 가장 간단한 한국어로 써요. 예: `feat: 회원가입 기능 구현`
-- 사용할 수 있는 태그: `feat`, `fix`, `docs`, `refactor`, `build`, `ci`, `chore`, `remove`
+- 커밋 메시지는 "태그: 설명" 한 줄로, 40자 안팎의 명사형으로 끝내요(구현, 추가, 수정, 변경, 제거, 처리, 해결, 개선). 마침표는 붙이지 않아요. 예: `feat: 회원가입 기능 구현`, `fix: 공고 원문 주소 오류 수정`
+- 큰 기능은 `~ 기능 구현`, 작은 덧붙임은 `~ 추가`, 조건은 `~ 시`, 항목이 둘이면 쉼표로 묶어요. 기술 용어(JWT, Redis, API 키)는 영어 그대로 써요.
+- 사용할 수 있는 태그: `feat`, `fix`, `hotfix`, `refactor`, `chore`, `docs`, `settings`, `build`, `deploy`. `feat`는 한국어로, `docs`, `settings`, `build`, `deploy`는 짧은 영어로 써요(`build: add PDFBox dependency`).
+- 이슈 번호를 알 때만 끝에 `(#번호)`를 붙이고, 본문은 변경 항목이 여럿일 때만 `- ` 목록으로 써요.
 - 커밋 메시지에 파일명, 폴더명, 패키지명을 드러내지 않고 어떤 작업을 했는지만 적어요.
 - 커밋 메시지에 Co-Authored-By 같은 협업자 표기를 절대 넣지 않아요. `.claude/settings.json`에 `"includeCoAuthoredBy": false`가 설정되어 있어요.
 - 한 커밋에는 하나의 목적만 담고, 성격이 다른 작업은 커밋을 나눠요.
