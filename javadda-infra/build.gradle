@@ -1,0 +1,8 @@
+description = '외부 연동(Redis, OpenAI와 Claude 호출, 모으기용 HTTP)'
+
+dependencies {
+    api project(':javadda-common')
+    api 'org.springframework.boot:spring-boot-starter-data-redis'
+    api 'tools.jackson.core:jackson-databind'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+}

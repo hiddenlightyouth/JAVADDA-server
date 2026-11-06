@@ -1,0 +1,9 @@
+description = '엔티티, 리포지토리, 도메인 예외, JSON 컬럼 값'
+
+dependencies {
+    api project(':javadda-common')
+    api 'org.springframework.boot:spring-boot-starter-data-jpa'
+    api 'org.springframework.security:spring-security-core'
+    api 'tools.jackson.core:jackson-databind'
+    api 'jakarta.validation:jakarta.validation-api'
+}

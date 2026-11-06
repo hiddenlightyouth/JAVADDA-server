@@ -31,29 +31,55 @@
 - 스케줄링: `@Scheduled`(모으기), `@Async`(리포트 계산)
 - springdoc-openapi (Swagger UI: `/swagger-ui.html`)
 - Lombok
+- Gradle 멀티 모듈(javadda-common, javadda-domain, javadda-infra, javadda-api)
 
 ## 프로젝트 구조
 
-도메인마다 `controller`, `service`, `data`(`dto`, `entity`, `enums`, `exception`, `repository`, `converter`)로 나눠요. `product` 도메인이 이 틀의 보기예요.
+Gradle 멀티 모듈이에요. Lofy(whoisloafing-server)와 같이 계층 기준으로 네 모듈로 나눠요. 루트에는 공통 빌드 설정만 있어요.
+
+```
+JAVADDA (루트)
+  javadda-common   어디서나 쓰는 순수 공통 코드. 다른 모듈을 몰라요
+  javadda-domain   엔티티, 리포지토리, 도메인 예외, JSON 컬럼 값과 변환기
+  javadda-infra    외부 연동(Redis, OpenAI와 Claude 호출, 모으기용 HTTP)
+  javadda-api      실행되는 Spring Boot 앱(컨트롤러, 서비스, 요청과 응답 DTO, 보안, 설정 파일, 시험)
+```
+
+| 모듈 | 의존하는 모듈 | 들어 있는 패키지 |
+| --- | --- | --- |
+| `javadda-common` | 없음 | `common.response`(GlobalResponse, ErrorCode, GlobalException, ApiEnum 등), `common.text`(Josa, PiiMasker, ResultPattern, SeededRandom), `ai.data.enums`(AiProvider) |
+| `javadda-domain` | common | `도메인.data.entity`, `enums`, `exception`, `repository`, `converter`, `model`, `common.jpa`(JsonConverter, StringListConverter) |
+| `javadda-infra` | common | `infra.redis`(RedisService), `infra.ai`(AiClient, OpenAiClient, ClaudeClient, AiHttp, AiProperties 등), `infra.crawl`(CrawlHttp, CrawlException) |
+| `javadda-api` | common, domain, infra | 그 밖의 모든 것. `common.security`, `common.web`(GlobalExceptionHandler 포함), `common.seed`, `도메인.controller`, `service`, `data.dto` |
+
+- `javadda-domain`과 `javadda-infra`는 서로 몰라요. 둘 다 알아야 하는 값(AiProvider)은 common에 둬요. infra는 엔티티나 리포지토리를 받지 않고 자기 값(문자열, record)으로만 주고받아요.
+- 엔티티가 JSON 컬럼으로 통째로 들고 있는 값(리포트의 갭, 이력서의 역량과 프로젝트, 질문 묶음, 피드백 등)은 domain의 `도메인.data.model`에 둬요. 이름은 예전 그대로 `...Dto`예요. 응답에만 쓰는 DTO는 api의 `도메인.data.dto`에 둬요.
+- 패키지 하나는 한 모듈에만 둬요. 모든 모듈이 `dev.hidly.javadda` 아래라서 api의 `@SpringBootApplication`이 다른 모듈의 컴포넌트, 엔티티, 리포지토리를 그대로 찾아요.
+- 모든 모듈은 `-parameters`로 컴파일해요(루트 `build.gradle`). 빠지면 리포지토리의 `:이름` 쿼리 파라미터를 못 읽어 500이 나요.
+- 실행 jar는 `javadda-api`에서만 나와요(`javadda-api/build/libs/javadda-server.jar`). `bootRun`과 시험은 레포 루트에서 돌아서 루트의 `.env`를 읽어요.
+- 새 도메인은 엔티티, 리포지토리, 예외를 domain에, 컨트롤러, 서비스, DTO를 api에 둬요. 새 외부 API 클라이언트는 도메인 값을 모르게 만들 수 있으면 infra에 둬요.
+- 모으기(`@Scheduled`)는 아직 api 안에서 돌아요. 따로 띄우려면 domain과 infra를 쓰는 `javadda-batch` 실행 모듈을 더하면 돼요.
+
+도메인마다 `controller`, `service`, `data`(`dto`, `entity`, `enums`, `exception`, `repository`, `converter`, `model`)로 나눠요. `product` 도메인이 이 틀의 보기예요. 아래는 모듈을 합쳐 본 패키지예요.
 
 ```
 src/main/java/dev/hidly/javadda/
   JavaddaApplication.java
   common/
-    response/      GlobalResponse(data, error), ErrorCode, GlobalException, GlobalExceptionHandler, ApiEnum(소문자 값 enum), InvalidParameterException
+    response/      GlobalResponse(data, error), ErrorCode, GlobalException, ApiEnum(소문자 값 enum), InvalidParameterException (common 모듈)
     security/      JWT 발급과 검증(JwtTokenProvider), 필터, 401과 403 응답, 경로별 권한(SecurityConfiguration), 로그인한 이메일 꺼내기(SecurityUtil)
-    redis/         RedisService(값 쓰기, 읽기, 지우기)
     swagger/       Swagger 설정(Bearer 토큰)
     jpa/           JSON 컬럼 변환(JsonConverter, StringListConverter)
     text/          조사 고르기(Josa), 같은 글자로 같은 수를 내는 난수(SeededRandom), 숫자로 된 성과 찾기(ResultPattern)
     async/         @EnableAsync. 리포트를 뒤에서 계산해요
-    web/           응답에 Content-Length와 ETag 붙이기(화면의 불러오기 퍼센트)
+    web/           응답에 Content-Length와 ETag 붙이기(화면의 불러오기 퍼센트), 예외를 응답으로 바꾸기(GlobalExceptionHandler)
     text/          (위에 더해) 개인정보 가리기(PiiMasker)
     seed/          처음 띄울 때 resources/seed의 JSON으로 기업, 스킬, 강의, 공고, 블로그를 채워요(SeedDataLoader)
+  infra/           (infra 모듈) redis/의 RedisService(값 쓰기, 읽기, 지우기), ai/의 공급자 호출(OpenAiClient, ClaudeClient, AiHttp, AiProperties), crawl/의 모으기용 HTTP(CrawlHttp)
   progress/        진행률(Progress, ProgressService: Redis에 두기, GET /progress/{id})
   apikey/          API 키(ApiKey, 권한 ApiScope, 요청과 승인 ApiKeyService, 호출량 ApiUsageService, 한도 ApiRateLimiter, 공개 API의 문지기 ApiKeyInterceptor와 @RequireScope, 호출 기록 ApiRequestLog)
   openapi/         키로 부르는 공개 API(PublicApiController, PublicApiService, PublicDtos)
-  ai/              AI 호출(AiService: 모델 고르기, 프롬프트와 스키마 붙이기, 답 읽기), 공급자(OpenAiClient, ClaudeClient), 설정(AiProperties), 호출 기록(AiCall, AiCallRecorder), 보낸 입력과 받은 답(AiCallContent, 보관 기간이 지나면 AiCallContentCleaner가 지워요), 비용 어림(AiPricing)
+  ai/              AI 호출(AiService: 모델 고르기, 프롬프트와 스키마 붙이기, 답 읽기), 공급자 설정 묶기(AiConfiguration), 호출 기록(AiCall, AiCallRecorder), 보낸 입력과 받은 답(AiCallContent, 보관 기간이 지나면 AiCallContentCleaner가 지워요), 비용 어림(AiPricing)
   crawl/           공고와 블로그 모으기(CrawlService), 회사별 채용 페이지 읽기(service/source의 GreenhouseSource, TossSource, KakaoSource, WoowaSource, NaverSource, LineSource, GreetingSource, 고용24 Open API의 Work24Source), 공고 정리(PostingExtractor), 피드 읽기(FeedParser), 모으는 곳(CrawlSource), 읽은 공고(CrawledItem)
   user/            회원가입, 로그인, 토큰 재발급, 로그아웃(AuthController), 내 정보(UserController)
   config/          서버가 지원하는 기능(/config). 프론트엔드가 버튼을 숨길지 정해요
@@ -70,7 +96,7 @@ src/main/java/dev/hidly/javadda/
   blog/            기업 기술 블로그 요약(BlogDigest)과 글(BlogPost)
   contest/         공모전(Contest), 사이트마다 목록 읽기(service/source의 LinkareerSource, CampuspickSource, WevitySource, ThinkgoodSource), 모으기(ContestCrawler), 분야 모으기(ContestCategory)
   product/         구조 보기용 예제 도메인이에요. 서비스 기능이 아니에요
-src/main/resources/
+javadda-api/src/main/resources/
   application.yml          공통 설정(업로드 10MB, 시드, GitHub 토큰, JWT 만료)
   application-local.yml    로컬(ddl-auto update, SQL 로그)
   application-prod.yml     운영(ddl-auto validate, 값은 모두 환경 변수)
@@ -407,7 +433,7 @@ ALTER TABLE resume ADD COLUMN projects LONGTEXT NULL;
 ```
 ./gradlew bootRun          # 로컬 프로필, MariaDB(localhost:3306/JAVADDA)와 Redis(localhost:6379)가 떠 있어야 해요
 ./gradlew build            # 테스트까지
-./gradlew bootJar          # build/libs/JAVADDA-0.0.1-SNAPSHOT.jar
+./gradlew bootJar          # javadda-api/build/libs/javadda-server.jar
 ```
 
 Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.

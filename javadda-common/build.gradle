@@ -1,0 +1,8 @@
+description = '어디서나 쓰는 공통 코드(응답 모양, 오류 코드, 글 다듬기)'
+
+dependencies {
+    api 'org.springframework:spring-context'
+    api 'org.springframework:spring-web'
+    api 'org.springframework.data:spring-data-commons'
+    api 'com.fasterxml.jackson.core:jackson-annotations'
+}
