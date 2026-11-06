@@ -438,6 +438,15 @@ ALTER TABLE resume ADD COLUMN projects LONGTEXT NULL;
 
 Swagger UI는 `http://localhost:8080/swagger-ui.html`이에요.
 
+## CI/CD
+
+`.github/workflows/ci-cd.yml`이에요. PR은 시험만, main에 푸시하면 배포까지 해요.
+
+- build: MariaDB와 Redis 서비스 컨테이너를 띄우고 모으기를 끈 채 `./gradlew build`로 모든 모듈을 시험하고 jar를 만들어요. 실패하면 시험 결과를 `test-reports`로 7일 올려 둬요. 이미지는 CI가 만든 jar만 복사해서(Dockerfile에 RUN이 없어요) amd64와 arm64로 `ghcr.io/hiddenlightyouth/javadda-server:커밋`과 `latest`로 올려요.
+- deploy: Secrets(`ORACLE_HOST`, `ORACLE_USER`, `ORACLE_SSH_KEY`)로 OCI 서버(arm64)에 붙어 `deploy/`의 세 파일을 보내고 `deploy.sh 이미지`를 돌려요. 실행할 때만 쓰는 GITHUB_TOKEN으로 ghcr에 로그인하고 끝나면 로그아웃해요.
+- 서버: `/opt/javadda`에 `.env`(값은 `deploy/env.example` 참고), `docker-compose.yml`(app, mariadb, redis), 지금 이미지(`image.env`)가 있어요. `deploy.sh`는 새 이미지로 바꾸고 `/api/v1/config`가 180초 안에 응답하지 않으면 직전 이미지로 되돌려요.
+- jar 경로나 이름을 바꾸면 `Dockerfile`과 `.dockerignore`를 같이 고쳐요. `.dockerignore`는 jar 하나만 열어 둬요.
+
 ## 텍스트 작성 규칙
 
 - 리포트 해설, 갭 근거, 피드백, 질문처럼 화면에 나가는 글은 긴 대시, 가운데점, 화살표 기호 같은 특수문자를 쓰지 않아요. 쉼표나 마침표로 이어요.
