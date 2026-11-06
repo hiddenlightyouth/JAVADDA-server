@@ -22,12 +22,12 @@
     <table>
     <tr>
         <th width="33%"><a href="https://github.com/yunh03">전윤환</a></th>
-        <th width="33%"><a href="https://github.com/Garden0728">Garden</a></th>
+        <th width="33%"><a href="https://github.com/Garden0728">최정원</a></th>
         <th width="33%"><a href="https://github.com/minsu33">백민수</a></th>
     </tr>
     <tr>
         <td width="33%"><img width="200" alt="전윤환" src="https://avatars.githubusercontent.com/u/57185499?s=200&v=4"></td>
-        <td width="33%"><img width="200" alt="Garden0728" src="https://avatars.githubusercontent.com/u/113418319?s=200&v=4"></td>
+        <td width="33%"><img width="200" alt="최정원" src="https://avatars.githubusercontent.com/u/113418319?s=200&v=4"></td>
         <td width="33%"><img width="200" alt="백민수" src="https://avatars.githubusercontent.com/u/257681691?s=200&v=4"></td>
     </tr>
     <tr>
@@ -37,25 +37,25 @@
     </tr>
 <tr>
 <td>
-- 프로젝트 초기 세팅과 공통 응답, 예외 구조 설계<br>
-- 공고, 이력서, 리포트, 서류 검증, 면접 연습 API 구현<br>
-- OpenAI, Claude 공급자 연동과 요청별 모델 선택, AI 장애 시 규칙 계산 처리<br>
-- AI 스트림 글자 수 기반 진행률, 응답 시간 단축(추론량, 답 길이, 병렬 호출, 미리 생성)<br>
-- 회사 채용 페이지, 기술 블로그, 공모전 사이트 수집<br>
-- GitHub 계정 연결로 비공개 레포까지 이력서와 포트폴리오 생성<br>
-- 기기별 로그인 세션, 다른 기기 로그아웃, macOS 앱 로그인<br>
-- 멀티 모듈 구조와 API, 배치 앱 분리, CI/CD 파이프라인 구성<br>
+- 프로젝트 초기 세팅과 멀티 모듈, 공통 응답, 예외 구조 설계<br>
+- 이력서 분석, 진단 리포트, 서류 검증, 면접 연습 API 구현<br>
+- OpenAI, Claude 연동과 AI 장애 시 규칙 계산 처리<br>
+- 회사 채용 페이지, 기술 블로그, 공모전 수집<br>
+- GitHub 레포 기반 이력서와 포트폴리오 생성<br>
 </td>
 <td>
 - 고용24 채용공고와 공채속보 수집<br>
 - 공공기관 채용공고 수집(올인원, 공공데이터포털)<br>
 - 기업 추가와 사업 분류<br>
-- 면접관 성격에 맞춘 연습 답변 채점<br>
-- 면접관별 예상 질문 AI 생성<br>
+- 면접관 성격에 맞춘 예상 질문 생성과 답변 채점<br>
 - 서버 배포<br>
 </td>
 <td>
-- 같은 공고를 다른 이력서로 진단할 때 기존 리포트를 유지하도록 진단 흐름 수정<br>
+- 이력서 문단 분리 개선<br>
+- 다른 이력서로 진단 시 기존 리포트 유지<br>
+- 서류 검증 재실행<br>
+- 수정한 문단 단위 재검증<br>
+- 예상 질문 재생성과 지난 답변 기록 조회<br>
 </td>
 </tr>
     </table>
