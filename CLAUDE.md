@@ -98,6 +98,7 @@ src/main/java/dev/hidly/javadda/
   review/          서류 검증. AI(ReviewAiWriter)가 쓴 것은 저장해 두고(DocumentReview), 못 쓰면 규칙(DocumentReviewer)
   interview/       예상 질문과 연습 채점. AI(InterviewAiWriter), 규칙(QuestionGenerator, AnswerGrader), 리포트마다 저장한 질문(InterviewQuestionSet), 연습 답변(PracticeAnswer), 잡아따 Labs 기술 면접의 리포트 없는 채점과 기록(LabInterviewController, LabPracticeAnswer)
   plan/            보완 계획에 넣은 스킬(SkillPlan)
+  seen/            읽음 표시(ReadMark)와 화면을 마지막으로 연 때(SectionVisit). 화면이 정한 키만 적어요
   note/            스킬마다 적는 면접 노트(InterviewNote)
   blog/            기업 기술 블로그 요약(BlogDigest)과 글(BlogPost)
   contest/         공모전(Contest), 사이트마다 목록 읽기(service/source의 LinkareerSource, CampuspickSource, WevitySource, ThinkgoodSource), 모으기(ContestCrawler), 분야 모으기(ContestCategory)
@@ -229,6 +230,8 @@ CREATE TABLE login_history (
 | `GET /reports/{id}/questions/answers` | 이 리포트에서 연습한 답변(최근 것부터). 질문 글, 내 답, 피드백(모범 답변 포함)을 담아요 |
 | `GET /plans`, `PUT /plans/{skill}`, `DELETE /plans/{skill}` | 보완 계획. 넣고 뺀 뒤의 목록을 돌려줘요 |
 | `GET /notes`, `PUT /notes/{skill}` `{ text }` | 면접 노트. 스킬마다 하나예요 |
+| `GET /reads`, `POST /reads` `{ keys }` | 읽음 표시. 원문을 한 번 열어 본 것의 키(공고는 `posting:아이디`, 글과 공모전은 `page:주소`, 700자까지)를 적어요. 한 번에 1000개까지 받고(로그인하며 그 기기에 쌓인 것을 올려요), 이미 적은 키는 그대로 둬요. 목록은 최근 것부터 3000개예요 |
+| `GET /visits`, `PUT /visits/{section}` | 화면(explore, blogs, contests)마다 마지막으로 연 때. 사이드바의 New를 정해요. 처음 묻는 화면은 지금으로 적어서, 원래 있던 것이 New로 뜨지 않아요. 둘 다 `{ explore, blogs, contests }`를 돌려줘요 |
 | `GET /progress/{id}` | `X-Progress-Id`로 보낸 AI 요청의 진행률 |
 
 관리자(ADMIN)만 써요
@@ -327,6 +330,35 @@ AI를 기다리는 화면이 실제로 얼마나 됐는지 보여주려고 진�
   `ALTER TABLE crawl_source MODIFY kind ENUM('ALIO','BLOG_RSS','GREENHOUSE','GREETING','KAKAO','LINE','NAVER','TOSS','WOOWA','WORK24') NOT NULL;`
   `ALTER TABLE job_posting MODIFY source ENUM('COMPANY','PUBLIC','WORKNET') NOT NULL;`
 - 채용 페이지의 모양이 바뀌면 그 회사의 `source/*Source`만 고쳐요. 새 회사는 구현을 더하거나(같은 Greenhouse, 그리팅이면 시드에 한 줄) `crawl_source`에 줄을 더해요.
+
+## 읽음 표시와 New
+
+- 운영 DB는 `ddl-auto: validate`라서 배포 전에 아래를 먼저 실행해요.
+
+```sql
+CREATE TABLE read_mark (
+  id bigint NOT NULL AUTO_INCREMENT,
+  item_key varchar(700) NOT NULL,
+  read_at datetime(6) NOT NULL,
+  user_id bigint NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_read_mark_user_key (user_id, item_key),
+  KEY idx_read_mark_user (user_id, read_at),
+  CONSTRAINT fk_read_mark_user FOREIGN KEY (user_id) REFERENCES user (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE section_visit (
+  id bigint NOT NULL AUTO_INCREMENT,
+  section enum('BLOGS','CONTESTS','EXPLORE') NOT NULL,
+  visited_at datetime(6) NOT NULL,
+  user_id bigint NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_section_visit_user_section (user_id, section),
+  CONSTRAINT fk_section_visit_user FOREIGN KEY (user_id) REFERENCES user (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
+- 화면을 더하면 `VisitSection`과 `section_visit.section`의 enum 값을 같이 더해요.
 
 ## GitHub로 로그인
 

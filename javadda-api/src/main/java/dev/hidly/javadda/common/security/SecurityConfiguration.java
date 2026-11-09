@@ -89,6 +89,8 @@ public class SecurityConfiguration {
                                 "/api/v1/reports/**",
                                 "/api/v1/plans/**",
                                 "/api/v1/notes/**",
+                                "/api/v1/reads",
+                                "/api/v1/visits/**",
                                 "/api/v1/progress/**",
                                 "/api/v1/github/**",
                                 "/api/v1/labs/**",
